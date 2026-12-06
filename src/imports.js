@@ -134,5 +134,5 @@ export async function readImport(files) {
     result = readScore(bytes, name);
   }
   const stems = selectAudioFiles(files, result);
-  return { ...result, backing: stems.karaoke || stems.audio || null };
+  return { ...result, backing: stems.noGuitar || stems.karaoke || stems.audio || stems.guitar || null };
 }

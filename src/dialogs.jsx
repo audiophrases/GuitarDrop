@@ -35,7 +35,7 @@ export function Dialog({ title, children, close }) {
   );
 }
 export const audioAccept = 'audio/*,.wav,.mp3,.flac,.ogg,.m4a,.webm,.aac,.opus,.mp4';
-export function ImportDialog({ close, save }) {
+export function ImportDialog({ close, save, initialJob }) {
   const [parsed, setParsed] = useState(null),
     [part, setPart] = useState(0),
     [title, setTitle] = useState(''),
@@ -43,17 +43,17 @@ export function ImportDialog({ close, save }) {
   const [backing, setBacking] = useState(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState('file'),
+  const [mode, setMode] = useState(initialJob ? 'songhaven' : 'file'),
     [paste, setPaste] = useState(''),
     [drag, setDrag] = useState(false);
   const file = useRef(null);
-  async function read(files) {
+  async function read(files, songhavenTrack) {
     if (!files.length || busy) return;
     setError('');
     setBusy(true);
     try {
       const result = await readImport([...files]);
-      setParsed(result);
+      setParsed({ ...result, artist: result.artist || songhavenTrack?.artist });
       setPart(0);
       setBacking(result.backing);
       setTitle(result.title);
@@ -74,7 +74,7 @@ export function ImportDialog({ close, save }) {
         ...track,
         id: crypto.randomUUID(),
         title: title.trim() || parsed.title,
-        artist: track.artist || 'Imported track',
+        artist: track.artist || parsed.artist || 'Imported track',
         art: 'import',
         backing
       });
@@ -148,7 +148,7 @@ export function ImportDialog({ close, save }) {
               </p>
             </>
           ) : mode === 'songhaven' ? (
-            <SonghavenPicker choose={read} />
+            <SonghavenPicker choose={read} initialJob={initialJob} />
           ) : (
             <>
               <label className="field">

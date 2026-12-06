@@ -17,10 +17,16 @@ const types = {
   '.aac': 'audio/aac',
   '.webm': 'audio/webm'
 };
+function availableJob(job) {
+  return job.status === 'completed' && !job.archived && job.authorized && job.filename;
+}
+function availableTab(job) {
+  return availableJob(job) && /^[a-f\d-]{36}\.(?:gp[345x]?|musicxml|mxl|xml|tab|txt)$/i.test(job.guitarTab?.file || '');
+}
 export function pairedJobs(charts, jobs) {
   const result = new Map();
   for (const job of jobs) {
-    if (job.status !== 'completed' || job.archived || !job.authorized || !job.filename) continue;
+    if (!availableJob(job)) continue;
     const match =
       charts.find((c) => c.id === job.chartId) ||
       (!job.chartOptOut && charts.find((c) => chartMatches(c, job)));
@@ -33,7 +39,7 @@ const json = (res, code, body) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify(body));
 };
-async function route(req, res) {
+async function route(req, res, libraryRoot) {
   res.setHeader('Cache-Control', 'no-store');
   const host = req.headers.host;
   if (
@@ -48,41 +54,61 @@ async function route(req, res) {
     return json(res, 403, { error: 'Open the Songhaven picker in GuitarDrop.' });
   let library;
   try {
-    library = JSON.parse(await readFile(path.join(root, 'data', 'library.json'), 'utf8'));
+    library = JSON.parse(await readFile(path.join(libraryRoot, 'data', 'library.json'), 'utf8'));
   } catch {
     return json(res, 404, {
       error: 'Songhaven’s local library is unavailable. Use Choose files to import an exported chart.'
     });
   }
   const charts = library.charts || [];
-  const paired = pairedJobs(charts, library.jobs || []);
+  const jobs = library.jobs || [];
+  const paired = pairedJobs(charts, jobs);
+  const tabJobs = jobs.filter(availableTab);
+  const downloads = path.join(libraryRoot, 'downloads');
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/')
     return json(
       res,
       200,
-      charts.map((c) => ({ id: c.id, title: c.title, artist: c.artist, paired: paired.has(c.id) }))
+      [
+        ...tabJobs.map(j => ({ id: j.id, title: j.title, artist: j.artist, kind: 'tab', paired: true,
+          extension: path.extname(j.guitarTab.file) })),
+        ...charts.map(c => ({ id: c.id, title: c.title, artist: c.artist, kind: 'melody', paired: paired.has(c.id) }))
+      ]
     );
+  const jobMatch = /^\/jobs\/([\w-]+)\/(tab|audio)$/.exec(url.pathname);
+  if (jobMatch) {
+    const job = tabJobs.find(j => j.id === jobMatch[1]);
+    if (!job) return json(res, 404, { error: 'Guitar tab unavailable.' });
+    if (jobMatch[2] === 'tab') return sendFile(res, path.join(downloads, 'guitar-tabs'), job.guitarTab.file, 'application/octet-stream');
+    return sendAudio(res, downloads, job.filename);
+  }
   const match = /^\/([\w-]+)\/(chart|audio)$/.exec(url.pathname);
   const c = match && charts.find((c) => c.id === match[1]);
   if (!c) return json(res, 404, { error: 'Chart unavailable.' });
   if (match[2] === 'chart') return json(res, 200, { text: c.text });
-  const filename = paired.get(c.id)?.filename;
-  if (!filename || path.basename(filename) !== filename || !types[path.extname(filename).toLowerCase()])
+  return sendAudio(res, downloads, paired.get(c.id)?.filename);
+}
+function sendAudio(res, downloads, filename) {
+  const type = filename && types[path.extname(filename).toLowerCase()];
+  if (!type || path.basename(filename) !== filename)
     return json(res, 404, { error: 'Paired audio unavailable.' });
-  const dir = await realpath(path.join(root, 'downloads'));
+  return sendFile(res, downloads, filename, type);
+}
+async function sendFile(res, directory, filename, type) {
+  const dir = await realpath(directory);
   const file = await realpath(path.join(dir, filename));
   if (path.dirname(file) !== dir) return json(res, 404, { error: 'Paired audio unavailable.' });
   const info = await stat(file);
   if (!info.isFile()) return json(res, 404, { error: 'Recording unavailable.' });
-  res.setHeader('Content-Type', types[path.extname(file).toLowerCase()]);
+  res.setHeader('Content-Type', type);
   res.setHeader('Content-Length', info.size);
   res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(filename));
   await pipeline(createReadStream(file), res);
 }
-export function localLibrary(server) {
+export function localLibrary(server, libraryRoot = root) {
   server.middlewares.use('/api/songhaven', (req, res) => {
-    route(req, res).catch(() => {
+    route(req, res, libraryRoot).catch(() => {
       if (!res.headersSent)
         json(res, 404, {
           error: 'Recording unavailable. Import the chart on its own or select a local backing file.'

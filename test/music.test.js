@@ -142,6 +142,15 @@ test('Songhaven pairing preserves explicit choices and opt-outs', () => {
   assert.equal(pairedJobs([c], [{ ...j, archived: true }]).size, 0);
   assert.equal(pairedJobs([c], [{ ...j, title: 'Other', chartId: 'a' }]).size, 1);
 });
+test('guitar practice prefers the no-guitar mix and can audition the isolated stem alone', async () => {
+  const file = name => new File([''], name, { type: 'audio/wav' });
+  const score = new File(['e|-0-|\nB|---|\nG|---|\nD|---|\nA|---|\nE|---|'], 'Study.tab');
+  const guitar = file('Study (Guitar).wav');
+  const backing = file('Study (No Guitar).wav');
+  const files = [score, guitar, file('Study (Karaoke).mp3'), file('Study.mp3'), backing];
+  assert.equal((await readImport(files)).backing, backing);
+  assert.equal((await readImport([score, guitar])).backing, guitar);
+});
 test('the microphone detector resolves low E and rejects silence', () => {
   const samples = Float32Array.from(
     { length: 2048 },

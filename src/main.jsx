@@ -68,7 +68,7 @@ function App() {
   const track = tracks.find((t) => t.id === id) || studies[0];
   const [player] = useState(() => new Player(studies[0]));
   const [view, setView] = useState('studio'),
-    [dialog, setDialog] = useState(''),
+    [dialog, setDialog] = useState(() => new URLSearchParams(location.search).get('songhaven') ? 'songhaven' : ''),
     [error, setError] = useState('');
   const [now, setNow] = useState(0),
     [running, setRunning] = useState(false),
@@ -655,7 +655,16 @@ function App() {
           </section>
         )}
       </main>
-      {dialog === 'import' && <ImportDialog close={() => setDialog('')} save={(t) => persist(t, true)} />}
+      {(dialog === 'import' || dialog === 'songhaven') && <ImportDialog
+        initialJob={dialog === 'songhaven' ? new URLSearchParams(location.search).get('songhaven') : null}
+        close={() => {
+          if (dialog === 'songhaven') {
+            const url = new URL(location.href);
+            url.searchParams.delete('songhaven');
+            history.replaceState(history.state, '', url);
+          }
+          setDialog('');
+        }} save={(t) => persist(t, true)} />}
       {dialog === 'audio' && (
         <AudioDialog
           track={track}

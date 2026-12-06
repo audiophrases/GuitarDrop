@@ -4,6 +4,8 @@ export const LYRICS_FILE = /\.(txt|lrc|srt|vtt)$/i;
 const KARAOKE =
   /(?:\s*[-_]\s*|\s*[([]\s*|\s+)(karaoke|instrumental|backing(?: track)?|minus[ -]?one|no[ -]?vocals?|without[ -]?vocals?|off[ -]?vocal|inst)\s*[)\]]?$/i;
 const VOCALS = /(?:\s*[-_]\s*|\s*[([]\s*|\s+)(vocals?|acapella|a[ -]?cappella)\s*[)\]]?$/i;
+const NO_GUITAR = /(?:^|[\s(_-])(?:no|minus|without)[ _-]?guitar\)?$/i;
+const GUITAR = /^(?:guitar|guitar only)$|\(guitar(?: only)?\)$/i;
 const normal = (s) => s.normalize('NFC').toLowerCase();
 export const filePath = (file) => (file.webkitRelativePath || file.name).replace(/\\/g, '/');
 
@@ -28,6 +30,8 @@ export function selectAudioFiles(files, meta = {}) {
   const audios = files.filter((f) => AUDIO_FILE.test(f.name) || (f.type || '').startsWith('audio/'));
   const named = (name) =>
     name && audios.find((f) => normal(f.name) === normal(name.replace(/\\/g, '/').split('/').pop()));
+  const noGuitar = audios.find(f => NO_GUITAR.test(f.name.replace(/\.[^.]+$/, '')));
+  const guitar = audios.find(f => f !== noGuitar && GUITAR.test(f.name.replace(/\.[^.]+$/, '')));
   const karaoke = named(meta.instrumental) || audios.find((f) => describeFile(f).role === 'karaoke') || null;
   const vocals =
     named(meta.vocals) || audios.find((f) => f !== karaoke && describeFile(f).role === 'vocals') || null;
@@ -35,6 +39,6 @@ export function selectAudioFiles(files, meta = {}) {
   const audio =
     preferred && preferred !== karaoke && preferred !== vocals
       ? preferred
-      : audios.find((f) => f !== karaoke && f !== vocals && describeFile(f).role === 'audio') || null;
-  return { audio, karaoke, vocals };
+      : audios.find((f) => f !== karaoke && f !== vocals && f !== guitar && f !== noGuitar && describeFile(f).role === 'audio') || null;
+  return { audio, karaoke, vocals, guitar, noGuitar };
 }

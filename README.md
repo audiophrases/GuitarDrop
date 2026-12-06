@@ -19,9 +19,9 @@ Open [GuitarDrop](http://127.0.0.1:4321/). Imported charts, attached recordings 
 | --- | --- |
 | Guitar Pro or MusicXML | Choose **Import tab → Choose files**. Select a six-string guitar or pitched staff when the score has multiple parts. The importer reads written string and fret directions, tuning, capo, tempo changes and repeats. Pitched notation receives suggested guitar positions. |
 | ASCII tablature | Paste six aligned lines or open a TXT or TAB file. Use high e through low E, with a vertical bar before the fret numbers. Set a tempo. Each bar spans four beats, with timing estimated from horizontal spacing. |
-| Songhaven library | Choose **Import tab → Songhaven**. Select a saved chart and optionally include its paired recording. The local launcher looks for the sibling songhaven directory. GuitarDrop reads the chart library and recordings on selection. Songhaven can be closed. |
+| Songhaven library | Choose **Import tab → Songhaven**. Select a guitar tab attached to an active download, or a vocal melody from an UltraStar chart. Either can include its paired recording. Songhaven’s **Downloads → Guitar practice** opens the picker for that specific arrangement. The local launcher reads the sibling Songhaven directory, including when Songhaven is closed. |
 | Songhaven export | Select the Audio + TXT files together. UltraStar pitches become a guitar arrangement of the vocal melody. Select a voice for duets. A whole-octave shift is shown if needed to fit the guitar. |
-| Singing / Karaoke Studio | Select a chart along with its recording and exported stems. GuitarDrop prefers the instrumental or karaoke stem. You can also attach an MP3, WAV or other browser-supported recording later under **Audio settings**. |
+| Singing / Karaoke Studio | Choose **Isolate guitar** in Karaoke Studio and import the score with **(No Guitar)** to play along, or with **(Guitar)** alone to listen to the part. When several audio files are selected, GuitarDrop prefers the no-guitar mix, then the karaoke instrumental. You can switch the recording later under **Audio settings**. |
 
 ## Practice
 
