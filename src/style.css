@@ -417,6 +417,10 @@ kbd {
   background: #3e5650;
   border: 1px dashed #b6d2c2;
 }
+.ghost-dots {
+  display: inline-flex;
+  gap: 2px;
+}
 .pos-label {
   font-size: 10px;
   color: #dbc6a9;
@@ -931,6 +935,9 @@ dialog .seg {
 }
 .drop-zone.drag {
   background: #e3ebd9;
+}
+.guide-note {
+  margin: -6px 0 4px;
 }
 .hint {
   display: flex;

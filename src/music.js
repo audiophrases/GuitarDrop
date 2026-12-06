@@ -127,3 +127,21 @@ export function atTime(index, time, ahead = 3) {
   const active = notes.slice(first, next).filter((n) => n.end > time + 0.000001);
   return { active, upcoming: notes.slice(next, next + ahead), next };
 }
+// Look-ahead fade. Upcoming notes are numbered by onset (chord notes share a
+// step); the next onset is nearly solid and each later one fades, down to FAR
+// at the furthest step the setting can show, so a note brightens as it nears.
+const NEAR = 0.95,
+  FAR = 0.2;
+export function aheadSteps(upcoming) {
+  const steps = new Map();
+  let step = -1,
+    last = -Infinity;
+  for (const n of upcoming) {
+    if (n.start - last > 0.000001) step++;
+    last = n.start;
+    steps.set(n.id, step);
+  }
+  return steps;
+}
+export const aheadOpacity = (step, ahead) =>
+  ahead > 1 ? NEAR - (NEAR - FAR) * Math.min(1, step / (ahead - 1)) : NEAR;

@@ -1,9 +1,12 @@
 import { after, clamp, frequency } from './music.js';
 
+// The synthesized guide plays the written notes unless a recording is attached,
+// since the recording already carries the song. A track's own choice wins.
+export const guideOn = (track) => track.guide ?? !track.backing;
+
 export class Player {
   constructor(track) {
     this.speed = 1;
-    this.guide = true;
     this.click = false;
     this.sources = new Set();
     this.token = 0;
@@ -104,7 +107,7 @@ export class Player {
     this.anchor = this.ctx?.currentTime || 0;
     this.next = after(this.track.notes, time - 0.00001);
     this.nextClick = time - 0.00001;
-    if (this.playing && this.guide) {
+    if (this.playing && guideOn(this.track)) {
       // Resume sustained notes when the cursor is inside a chord or held note.
       for (let i = this.next - 1; i >= 0; i--) {
         const n = this.track.notes[i];
@@ -145,10 +148,11 @@ export class Player {
     const limit = this.loop?.b ?? this.track.duration;
     const horizon = Math.min(now + 0.12 * this.speed, limit);
     const when = (t) => Math.max(this.ctx.currentTime, this.anchor + (t - this.position) / this.speed);
-    const notes = this.track.notes;
+    const notes = this.track.notes,
+      guide = guideOn(this.track);
     while (this.next < notes.length && notes[this.next].start < horizon) {
       const n = notes[this.next++];
-      if (this.guide && n.end > now)
+      if (guide && n.end > now)
         this.tone(
           frequency(n.midi),
           when(n.start),

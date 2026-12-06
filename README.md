@@ -1,6 +1,6 @@
 # GuitarDrop
 
-A local six-string guitar practice studio. Play one of four included studies or import a chart. The fretboard labels the left-hand finger, the scrolling tab labels the fret, and the bracket shows the current hand position. Ghost markers preview the next notes. Select a note in **Up next** to jump to it.
+A local six-string guitar practice studio. Play one of four included studies or import a chart. The fretboard labels the left-hand finger, the scrolling tab labels the fret, and the bracket shows the current hand position. Ghost markers preview the next notes: the next one is nearly solid and later ones fade, so a marker brightens as its note approaches. Select a note in **Up next** to jump to it.
 
 ## Run
 
@@ -29,7 +29,7 @@ Open [GuitarDrop](http://127.0.0.1:4321/). Imported charts, attached recordings 
 - Set playback speed from 25% to 150%. The guide keeps its pitch and the backing recording uses browser pitch preservation.
 - Turn on **Loop section**, enter the start and end in original recording seconds, then click the checkmark.
 - Open the pencil in **Hand guide** to change a finger or move a note to another string at the same pitch. For chords, select the note to edit first.
-- Under **Audio settings**, adjust the recording offset or switch off the synthesized guitar guide. A positive offset skips into the audio. A negative offset delays its start.
+- The synthesized guitar guide plays the written notes when no recording is attached. With a recording it stays off unless you switch it on under **Audio settings**, which saves the choice with the track. Adjust the recording offset there too. A positive offset skips into the audio. A negative offset delays its start.
 - **Listen to guitar** compares one detected pitch at a time with the current notes. Headphones help the microphone pick up the guitar separately from the guide and backing.
 
 ## Scope and reuse

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { studies } from './studies.js';
 import { atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
-import { Player } from './player.js';
+import { guideOn, Player } from './player.js';
 import { savedTracks, saveTrack } from './storage.js';
 import { yin } from './yin.js';
 import { Fretboard, Hand, Tablature } from './diagrams.jsx';
@@ -77,8 +77,7 @@ function App() {
   const [loop, setLoop] = useState(false),
     [a, setA] = useState(0),
     [b, setB] = useState(track.duration);
-  const [guide, setGuide] = useState(true),
-    [click, setClick] = useState(false);
+  const [click, setClick] = useState(false);
   const [editNote, setEditNote] = useState(null),
     [chosenId, setChosenId] = useState(null);
   const [listening, setListening] = useState(false),
@@ -668,11 +667,7 @@ function App() {
       {dialog === 'audio' && (
         <AudioDialog
           track={track}
-          guide={guide}
-          onGuide={() => {
-            player.guide = !guide;
-            setGuide(!guide);
-          }}
+          setGuide={(on) => persist({ ...track, guide: on })}
           close={() => setDialog('')}
           save={persist}
         />
@@ -711,11 +706,13 @@ function LoopRange({ a, b, duration, apply }) {
     </form>
   );
 }
-function AudioDialog({ track, guide, onGuide, close, save }) {
+function AudioDialog({ track, setGuide, close, save }) {
   const [file, setFile] = useState(track.backing),
     [offset, setOffset] = useState(track.offset || 0),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  // Shown as it will be with the recording chosen here, before Done.
+  const guide = guideOn({ ...track, backing: file });
   return (
     <Dialog title="Audio settings" close={close}>
       <div className="setting">
@@ -723,8 +720,15 @@ function AudioDialog({ track, guide, onGuide, close, save }) {
           <Volume2 />
           Guitar guide
         </span>
-        <Toggle label="Guitar guide" on={guide} change={onGuide} />
+        <Toggle
+          label="Guitar guide"
+          on={guide}
+          change={() => setGuide(!guide).catch((e) => setError('The guide setting was not saved. ' + e.message))}
+        />
       </div>
+      <p className="muted guide-note">
+        Synthesized notes. Off by default when a recording is attached.
+      </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();

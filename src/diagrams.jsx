@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, ChevronDown, ListMusic } from 'lucide-react';
-import { after, noteName, clamp } from './music.js';
+import { after, aheadOpacity, aheadSteps, noteName, clamp } from './music.js';
 
 function useWidth() {
   const ref = useRef(null);
@@ -40,13 +40,15 @@ export function Fretboard({ track, active, upcoming, ahead, setAhead }) {
   const startX = left + (posStart - base) * cell,
     endX = left + (posEnd - base + 1) * cell;
   const seen = new Set(active.map((n) => n.string + ':' + n.fret));
+  const steps = aheadSteps(upcoming);
+  // A spot played again keeps its nearest marker.
   const ghost = upcoming.filter((n) => {
     const key = n.string + ':' + n.fret;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-  const marker = (n, index, live) => {
+  const marker = (n, live) => {
     if (n.fret && !cols.includes(n.fret)) return null;
     const cx = x(n.fret),
       cy = y(n.string);
@@ -54,7 +56,7 @@ export function Fretboard({ track, active, upcoming, ahead, setAhead }) {
       <g
         key={n.id}
         className={live ? 'live-marker' : 'future-marker'}
-        style={{ opacity: live ? 1 : Math.max(0.45, 1 - index * 0.14) }}
+        style={{ opacity: live ? 1 : aheadOpacity(steps.get(n.id), ahead) }}
       >
         <title>
           {noteName(n.midi)} · string {n.string}, fret {n.fret}, finger {n.finger || 'open'}
@@ -185,8 +187,8 @@ export function Fretboard({ track, active, upcoming, ahead, setAhead }) {
               />
             </g>
           ))}
-          {ghost.map((n, i) => marker(n, i, false))}
-          {active.map((n, i) => marker(n, i, true))}
+          {ghost.map((n) => marker(n, false))}
+          {active.map((n) => marker(n, true))}
           {posStart <= posEnd && (
             <path
               d={'M ' + (startX + 2) + ' 193 v 4 H ' + (endX - 2) + ' v -4'}
@@ -203,8 +205,12 @@ export function Fretboard({ track, active, upcoming, ahead, setAhead }) {
             <i className="live-dot" />
             Current
           </span>
-          <span>
-            <i className="ghost-dot" />
+          <span title="Brighter markers come sooner">
+            <b className="ghost-dots">
+              {Array.from({ length: clamp(ahead, 1, 3) }, (_, i) => (
+                <i key={i} className="ghost-dot" style={{ opacity: aheadOpacity(i, clamp(ahead, 1, 3)) }} />
+              ))}
+            </b>
             Upcoming
           </span>
         </div>

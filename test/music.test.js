@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrange, atTime, makeIndex } from '../src/music.js';
+import { aheadOpacity, aheadSteps, arrange, atTime, makeIndex } from '../src/music.js';
 import { parseAscii, readImport, ultraStar } from '../src/imports.js';
 import { yin } from '../src/yin.js';
-import { Player } from '../src/player.js';
+import { guideOn, Player } from '../src/player.js';
 import { studies } from '../src/studies.js';
 import { pairedJobs } from '../server/songhaven.js';
 import { readScore } from '../src/score.js';
@@ -77,6 +77,31 @@ test('a rest clears active notes while a sustained chord tone stays active', () 
   assert.equal(atTime(index, 2, 1).upcoming[0].start, 3);
   assert.equal(atTime(index, 3, 0).upcoming.length, 0);
 });
+test('look-ahead fades by onset: chord notes match, the next is solid, the furthest is faint', () => {
+  const upcoming = [
+    { id: 'a', start: 1 },
+    { id: 'b', start: 1 }, // same chord
+    { id: 'c', start: 1.5 },
+    { id: 'd', start: 2 }
+  ];
+  const steps = aheadSteps(upcoming);
+  assert.deepEqual([...steps.values()], [0, 0, 1, 2]);
+  const fade = (id, ahead) => aheadOpacity(steps.get(id), ahead);
+  assert.equal(fade('a', 4), fade('b', 4));
+  assert.ok(fade('a', 4) > 0.9);
+  assert.ok(fade('a', 6) > fade('c', 6) && fade('c', 6) > fade('d', 6));
+  assert.ok(Math.abs(aheadOpacity(5, 6) - 0.2) < 1e-9, 'the sixth onset is the faintest');
+  assert.ok(Math.abs(aheadOpacity(1, 2) - 0.2) < 1e-9, 'two ahead: the second is faint');
+  assert.equal(aheadOpacity(0, 1), aheadOpacity(0, 6), 'the next onset looks the same at every setting');
+  assert.ok(Math.abs(aheadOpacity(9, 6) - 0.2) < 1e-9, 'never fainter than the floor');
+});
+test('the synthesized guide is off while a recording is attached unless the track turns it on', () => {
+  const recording = new Blob(['audio']);
+  assert.equal(guideOn({}), true);
+  assert.equal(guideOn({ backing: recording }), false);
+  assert.equal(guideOn({ backing: recording, guide: true }), true);
+  assert.equal(guideOn({ guide: false }), false);
+});
 test('Guitar Pro binary conversion retains physical strings, imported tempo and rests', () => {
   const s = importer.ScoreLoader.loadAlphaTex('5.1 3.2 | 4.3 0.6');
   s.masterBars[0].isRepeatStart = true;
@@ -110,9 +135,8 @@ test('MusicXML notation maps to the right concert pitch and honors tempo changes
   );
 });
 test('transport retains its score position across speed changes and loops exactly to A', () => {
-  const p = new Player(studies[0]);
+  const p = new Player({ ...studies[0], guide: false });
   p.ctx = { currentTime: 3 };
-  p.guide = false;
   p.playing = true;
   p.resetClock(1);
   p.ctx.currentTime = 4;
