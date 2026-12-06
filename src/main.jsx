@@ -1,0 +1,787 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  AudioLines,
+  Check,
+  ChevronRight,
+  FileMusic,
+  Gauge,
+  Hand as HandIcon,
+  Headphones,
+  Library,
+  ListMusic,
+  Mic,
+  Music2,
+  Pause,
+  Pencil,
+  Play,
+  Repeat2,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Upload,
+  Volume2,
+  X
+} from 'lucide-react';
+import { studies } from './studies.js';
+import { atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
+import { Player } from './player.js';
+import { savedTracks, saveTrack } from './storage.js';
+import { yin } from './yin.js';
+import { Fretboard, Hand, Tablature } from './diagrams.jsx';
+import { audioAccept, Dialog, EditDialog, ImportDialog } from './dialogs.jsx';
+import './style.css';
+
+const speeds = [0.5, 0.75, 1, 1.25, 1.5];
+const speedText = (n) => Number(n.toFixed(2)) + '×';
+function Artwork({ track }) {
+  return (
+    <div className={'artwork ' + track.art} aria-hidden="true">
+      {track.art === 'copper' ? (
+        <img src="/copperline.webp" alt="" />
+      ) : track.art === 'ode' ? (
+        <Music2 />
+      ) : track.art === 'import' ? (
+        <FileMusic />
+      ) : (
+        <i />
+      )}
+    </div>
+  );
+}
+function Toggle({ label, on, change }) {
+  return (
+    <button
+      role="switch"
+      aria-label={label}
+      aria-checked={on}
+      className={'toggle ' + (on ? 'on' : '')}
+      onClick={change}
+    >
+      <span />
+    </button>
+  );
+}
+function App() {
+  const [tracks, setTracks] = useState(studies),
+    [id, setId] = useState(studies[0].id);
+  const track = tracks.find((t) => t.id === id) || studies[0];
+  const [player] = useState(() => new Player(studies[0]));
+  const [view, setView] = useState('studio'),
+    [dialog, setDialog] = useState(''),
+    [error, setError] = useState('');
+  const [now, setNow] = useState(0),
+    [running, setRunning] = useState(false),
+    [speed, setSpeed] = useState(1),
+    [ahead, setAhead] = useState(3);
+  const [loop, setLoop] = useState(false),
+    [a, setA] = useState(0),
+    [b, setB] = useState(track.duration);
+  const [guide, setGuide] = useState(true),
+    [click, setClick] = useState(false);
+  const [editNote, setEditNote] = useState(null),
+    [chosenId, setChosenId] = useState(null);
+  const [listening, setListening] = useState(false),
+    [micBusy, setMicBusy] = useState(false),
+    [heard, setHeard] = useState(null);
+  const mic = useRef(null),
+    micGeneration = useRef(0);
+  const [search, setSearch] = useState(''),
+    [filter, setFilter] = useState('All tracks');
+  const index = useMemo(() => makeIndex(track.notes), [track.notes]);
+  const { active, upcoming } = atTime(index, now, ahead);
+  const focus = active.find((n) => n.id === chosenId) || active[0];
+  const selectedAt = useRef(0);
+  function refresh() {
+    setNow(player.time);
+    setRunning(!!player.playing);
+  }
+  function stopMic() {
+    micGeneration.current++;
+    if (mic.current) {
+      mic.current.stream.getTracks().forEach((t) => t.stop());
+      mic.current.src.disconnect();
+    }
+    mic.current = null;
+    setListening(false);
+    setMicBusy(false);
+    setHeard(null);
+  }
+  async function toggleMic() {
+    if (listening) {
+      stopMic();
+      return;
+    }
+    const token = ++micGeneration.current;
+    setMicBusy(true);
+    let stream;
+    try {
+      const ctx = await player.unlock();
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
+      });
+      if (token !== micGeneration.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const src = ctx.createMediaStreamSource(stream),
+        analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      src.connect(analyser);
+      mic.current = { stream, src, analyser, buf: new Float32Array(analyser.fftSize), rate: ctx.sampleRate };
+      setListening(true);
+    } catch (e) {
+      stream?.getTracks().forEach((t) => t.stop());
+      setError('Microphone unavailable. ' + e.message);
+    } finally {
+      if (token === micGeneration.current) setMicBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!listening) return;
+    const timer = setInterval(() => {
+      const m = mic.current;
+      if (!m) return;
+      m.analyser.getFloatTimeDomainData(m.buf);
+      const p = yin(m.buf, m.rate);
+      setHeard(p && p.clarity > 0.8 ? 69 + 12 * Math.log2(p.freq / 440) : null);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [listening]);
+  function select(t) {
+    selectedAt.current++;
+    player.load(t);
+    setId(t.id);
+    setA(0);
+    setB(t.duration);
+    setLoop(false);
+    setView('studio');
+    setError('');
+    setChosenId(null);
+    try {
+      localStorage.setItem('guitardrop-current', t.id);
+    } catch {}
+    refresh();
+  }
+  useEffect(() => {
+    let live = true;
+    player.onError = (msg) => {
+      setError(msg);
+      refresh();
+    };
+    const mark = selectedAt.current;
+    savedTracks()
+      .then((records) => {
+        if (!live) return;
+        const map = new Map([...studies, ...records].map((t) => [t.id, t]));
+        setTracks([...map.values()]);
+        let last;
+        try {
+          last = localStorage.getItem('guitardrop-current');
+        } catch {}
+        if (selectedAt.current === mark && (map.has(last) || map.get(studies[0].id) !== studies[0]))
+          select(map.get(last) || map.get(studies[0].id));
+      })
+      .catch(() => setError('Browser storage is unavailable. The built-in studies are ready to play.'));
+    return () => {
+      live = false;
+      player.pause();
+      stopMic();
+    };
+  }, [player]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(refresh, 32);
+    return () => clearInterval(timer);
+  }, [running]);
+  function pause() {
+    player.pause();
+    refresh();
+  }
+  async function playPause() {
+    if (player.playing || player.starting) pause();
+    else {
+      await player.play();
+      refresh();
+    }
+  }
+  function seek(t) {
+    if (player.loop && (t < player.loop.a || t >= player.loop.b)) {
+      player.loop = null;
+      setLoop(false);
+    }
+    player.seek(t);
+    refresh();
+  }
+  function step(dir) {
+    const t = player.time;
+    const i = dir < 0 ? after(index.onsets, t - 0.025, (n) => n) - 1 : after(index.onsets, t, (n) => n);
+    seek(index.onsets[i] ?? (dir < 0 ? 0 : track.duration));
+  }
+  function changeRate(n) {
+    player.setSpeed(n);
+    setSpeed(n);
+    refresh();
+  }
+  function open(type) {
+    pause();
+    setDialog(type);
+  }
+  function library() {
+    pause();
+    stopMic();
+    setView('library');
+  }
+  useEffect(() => {
+    const key = (e) => {
+      if (
+        view !== 'studio' ||
+        dialog ||
+        editNote ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)
+      )
+        return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        playPause();
+      }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        step(e.key === 'ArrowRight' ? 1 : -1);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  async function persist(t, isNew = false) {
+    await saveTrack(t);
+    setTracks((all) =>
+      all.some((old) => old.id === t.id) ? all.map((old) => (old.id === t.id ? t : old)) : [...all, t]
+    );
+    if (isNew) {
+      select(t);
+      return;
+    }
+    if (t.id !== player.track.id) return;
+    if (t.backing !== player.track.backing) player.setBacking(t.backing, t.offset || 0);
+    player.offset = t.offset || 0;
+    player.track = t;
+    player.seek(player.time);
+    refresh();
+  }
+  function applyLoop(start, end, enable) {
+    if (
+      !(
+        Number.isFinite(start) &&
+        Number.isFinite(end) &&
+        start >= 0 &&
+        end > start &&
+        end <= track.duration + 0.000001
+      )
+    )
+      return;
+    setA(start);
+    setB(end);
+    setLoop(enable);
+    player.loop = enable ? { a: start, b: end } : null;
+    player.seek(enable && (player.time < start || player.time >= end) ? start : player.time);
+    refresh();
+  }
+  const visibleTracks = tracks.filter(
+    (t) =>
+      (filter !== 'Imported' || !studies.some((s) => s.id === t.id)) &&
+      (t.title + ' ' + t.artist + ' ' + t.kind).toLowerCase().includes(search.toLowerCase())
+  );
+  const currentTempo = track.tempos?.[Math.max(0, after(track.tempos, now) - 1)]?.bpm || track.bpm;
+  const nextShift = focus && upcoming.find((n) => n.fret && n.position !== focus.position);
+  return (
+    <>
+      <header className="top">
+        <div className="top-inner">
+          <button onClick={() => setView('studio')} className="brand">
+            <img src="/pick.svg" alt="" />
+            Guitar<span>Drop</span>
+          </button>
+          <nav aria-label="Main">
+            <button className={view === 'studio' ? 'active' : ''} onClick={() => setView('studio')}>
+              <AudioLines />
+              Practice studio
+            </button>
+            <button className={view === 'library' ? 'active' : ''} onClick={library}>
+              <Library />
+              Library
+            </button>
+          </nav>
+          <button className="import-btn" onClick={() => open('import')}>
+            <Upload size={16} /> Import tab
+          </button>
+        </div>
+      </header>
+      <main>
+        {error && (
+          <div role="alert" className="notice">
+            {error}
+            <button className="icon-btn" onClick={() => setError('')} aria-label="Dismiss message">
+              <X size={15} />
+            </button>
+          </div>
+        )}
+        {view === 'studio' ? (
+          <>
+            <div className="track-heading">
+              <div className="sleeve">
+                <Artwork track={track} />
+              </div>
+              <div className="track-copy">
+                <div className="eyebrow">
+                  <span className="line" /> {track.kind}
+                </div>
+                <h1>{track.title}</h1>
+                <p>
+                  {track.artist}
+                  <i />{' '}
+                  {track.key && (
+                    <>
+                      {track.key}
+                      <i />
+                    </>
+                  )}{' '}
+                  {Math.round(currentTempo * speed)} BPM{' '}
+                  {!!track.capo && (
+                    <>
+                      <i /> Capo {track.capo}
+                    </>
+                  )}
+                  {!!track.octaves && (
+                    <>
+                      <i /> {track.octaves > 0 ? '+' : ''}
+                      {track.octaves} oct.
+                    </>
+                  )}
+                </p>
+              </div>
+              <button className="light-btn switch-track" onClick={library}>
+                <ListMusic size={16} />
+                Change track
+              </button>
+            </div>
+            <div className="workspace">
+              <div className="primary-col">
+                <div className="player-card card">
+                  <Fretboard {...{ track, active, upcoming, ahead, setAhead }} />
+                  <div className="transport">
+                    <div className="time-row">
+                      <span>{formatTime(now)}</span>
+                      <input
+                        aria-label="Song position"
+                        type="range"
+                        min="0"
+                        max={track.duration}
+                        step=".001"
+                        value={now}
+                        style={{ '--progress': (now / track.duration) * 100 + '%' }}
+                        onChange={(e) => seek(+e.target.value)}
+                      />
+                      <span>{formatTime(track.duration)}</span>
+                    </div>
+                    <div className="transport-row">
+                      <span className="state">
+                        <i className={running ? 'playing' : ''} />
+                        {running ? 'Playing' : now >= track.duration ? 'Finished' : 'Paused'}
+                      </span>
+                      <div className="play-group">
+                        <button
+                          className="icon-btn"
+                          title="Previous note (←)"
+                          aria-label="Previous note"
+                          onClick={() => step(-1)}
+                        >
+                          <SkipBack />
+                        </button>
+                        <button
+                          className="play-btn"
+                          aria-label={running ? 'Pause' : 'Play'}
+                          onClick={playPause}
+                        >
+                          {running ? <Pause size={21} /> : <Play size={21} />}
+                        </button>
+                        <button
+                          className="icon-btn"
+                          title="Next note (→)"
+                          aria-label="Next note"
+                          onClick={() => step(1)}
+                        >
+                          <SkipForward />
+                        </button>
+                      </div>
+                      <button
+                        className="icon-btn mixer"
+                        title="Audio settings"
+                        aria-label="Audio settings"
+                        onClick={() => open('audio')}
+                      >
+                        <SlidersHorizontal size={19} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <Tablature {...{ track, index, time: now, seek }} />
+                <div className="shortcuts">
+                  <span>
+                    <kbd>Space</kbd> Play / pause
+                  </span>
+                  <span>
+                    <kbd>←</kbd>
+                    <kbd>→</kbd> Step through notes
+                  </span>
+                </div>
+              </div>
+              <aside>
+                <section className="card guide-card">
+                  <div className="card-title">
+                    <h2>
+                      <HandIcon size={18} /> Hand guide
+                    </h2>
+                    {focus && (
+                      <button
+                        className="icon-btn"
+                        aria-label="Edit current fingering"
+                        title="Edit current fingering"
+                        onClick={() => {
+                          pause();
+                          setEditNote(focus);
+                        }}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="hand-display">
+                    <div>
+                      <div className="mini-label">Current note</div>
+                      <strong className="note-name">{focus ? noteName(focus.midi) : 'Rest'}</strong>
+                      <div className="hand-caption">
+                        {focus ? 'String ' + focus.string + ' · Fret ' + focus.fret : 'Let the strings rest'}
+                      </div>
+                    </div>
+                    <Hand finger={focus?.finger} />
+                  </div>
+                  {active.length > 1 && (
+                    <div className="chord-choices">
+                      {active.map((n) => (
+                        <button key={n.id} aria-pressed={focus === n} onClick={() => setChosenId(n.id)}>
+                          {noteName(n.midi)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="finger-detail">
+                    <b>{focus?.finger || '○'}</b>
+                    <span>
+                      {focus ? (focus.finger ? FINGERS[focus.finger] + ' finger' : 'Open string') : 'Rest'}
+                    </span>
+                  </div>
+                  <div className="next-group">
+                    <div className="mini-label">Up next</div>
+                    <div className="next-notes">
+                      {upcoming.length ? (
+                        upcoming.map((n, i) => (
+                          <React.Fragment key={n.id}>
+                            {i > 0 && <ChevronRight size={12} />}
+                            <button
+                              title={'String ' + n.string + ' · fret ' + n.fret + ' · seek'}
+                              onClick={() => seek(n.start)}
+                            >
+                              {noteName(n.midi)}
+                            </button>
+                          </React.Fragment>
+                        ))
+                      ) : (
+                        <span className="subtle">{ahead ? 'End of track' : 'Look-ahead off'}</span>
+                      )}
+                    </div>
+                    {nextShift && (
+                      <p className="shift">
+                        Shift to position {nextShift.position} for {noteName(nextShift.midi)}
+                      </p>
+                    )}
+                  </div>
+                </section>
+                <section className="card controls">
+                  <div className="card-title">
+                    <h2>
+                      <SlidersHorizontal size={18} />
+                      Practice controls
+                    </h2>
+                  </div>
+                  <div className="speed-row">
+                    <label htmlFor="speed">Playback speed</label>
+                    <strong>{speedText(speed)}</strong>
+                  </div>
+                  <input
+                    id="speed"
+                    type="range"
+                    min=".25"
+                    max="1.5"
+                    step=".05"
+                    value={speed}
+                    style={{ '--progress': ((speed - 0.25) / 1.25) * 100 + '%' }}
+                    onChange={(e) => changeRate(+e.target.value)}
+                  />
+                  <div className="presets">
+                    {speeds.map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => changeRate(s)}
+                        aria-pressed={Math.abs(speed - s) < 0.001}
+                      >
+                        {speedText(s)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="setting">
+                    <span>
+                      <Repeat2 />
+                      Loop section
+                    </span>
+                    <Toggle label="Loop section" on={loop} change={() => applyLoop(a, b, !loop)} />
+                  </div>
+                  {loop && (
+                    <LoopRange
+                      {...{ a, b, duration: track.duration, apply: (x, y) => applyLoop(x, y, true) }}
+                    />
+                  )}
+                  <div className="setting">
+                    <span>
+                      <Gauge />
+                      Metronome
+                    </span>
+                    <Toggle
+                      label="Metronome"
+                      on={click}
+                      change={() => {
+                        player.click = !click;
+                        setClick(!click);
+                        player.seek(player.time);
+                      }}
+                    />
+                  </div>
+                  <div className="setting">
+                    <span>
+                      <Mic />
+                      Listen to guitar
+                    </span>
+                    <button
+                      className={'toggle ' + (listening ? 'on' : '')}
+                      aria-checked={listening}
+                      role="switch"
+                      aria-label="Listen to guitar"
+                      disabled={micBusy}
+                      onClick={toggleMic}
+                    >
+                      <span />
+                    </button>
+                  </div>
+                  {listening && (
+                    <div className="mic-readout">
+                      {heard === null
+                        ? 'Listening for a single note…'
+                        : noteName(Math.round(heard)) +
+                          ' · ' +
+                          (active.some((n) => Math.abs(n.midi - heard) < 0.5)
+                            ? 'On pitch'
+                            : active.length
+                              ? 'Check pitch'
+                              : 'Heard')}
+                    </div>
+                  )}
+                </section>
+                <button className="audio-link" onClick={() => open('audio')}>
+                  <Headphones size={17} />
+                  <span>{track.backing ? 'Backing track attached' : 'Add backing track'}</span>
+                  <ChevronRight size={14} />
+                </button>
+              </aside>
+            </div>
+          </>
+        ) : (
+          <section className="library-view">
+            <div className="section-heading">
+              <div className="eyebrow">
+                <span className="line" />
+                Practice studio
+              </div>
+              <h1>Track library</h1>
+            </div>
+            <div className="library-tools">
+              <div className="seg">
+                {['All tracks', 'Imported'].map((f) => (
+                  <button className={filter === f ? 'selected' : ''} key={f} onClick={() => setFilter(f)}>
+                    {f}
+                  </button>
+                ))}
+              </div>
+              <input
+                aria-label="Search tracks"
+                placeholder="Search tracks…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="library-grid">
+              {visibleTracks.map((t) => (
+                <button className="library-track card" key={t.id} onClick={() => select(t)}>
+                  <Artwork track={t} />
+                  <div>
+                    <span className="mini-label">{t.kind}</span>
+                    <h2>{t.title}</h2>
+                    <p>{t.artist}</p>
+                    <small>
+                      {t.bpm} BPM <i>·</i> {formatTime(t.duration)}
+                    </small>
+                  </div>
+                  <Play size={18} />
+                </button>
+              ))}
+            </div>
+            {!visibleTracks.length && (
+              <p className="empty">
+                {search ? 'No matching tracks.' : 'Import a tab to start your library.'}
+              </p>
+            )}
+          </section>
+        )}
+      </main>
+      {dialog === 'import' && <ImportDialog close={() => setDialog('')} save={(t) => persist(t, true)} />}
+      {dialog === 'audio' && (
+        <AudioDialog
+          track={track}
+          guide={guide}
+          onGuide={() => {
+            player.guide = !guide;
+            setGuide(!guide);
+          }}
+          close={() => setDialog('')}
+          save={persist}
+        />
+      )}
+      {editNote && (
+        <EditDialog note={editNote} track={track} close={() => setEditNote(null)} save={persist} />
+      )}
+    </>
+  );
+}
+
+function LoopRange({ a, b, duration, apply }) {
+  const [start, setStart] = useState(+a.toFixed(3)),
+    [end, setEnd] = useState(+b.toFixed(3));
+  const valid =
+    String(start) !== '' && String(end) !== '' && +start >= 0 && +end > +start && +end <= duration + 0.001;
+  return (
+    <form
+      className="loop-range"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) apply(+start, Math.min(+end, duration));
+      }}
+    >
+      <label>
+        From (s)
+        <input type="number" step="any" min="0" value={start} onChange={(e) => setStart(e.target.value)} />
+      </label>
+      <label>
+        To (s)
+        <input type="number" step="any" value={end} onChange={(e) => setEnd(e.target.value)} />
+      </label>
+      <button aria-label="Apply loop range" title="Apply loop range" disabled={!valid}>
+        <Check size={16} />
+      </button>
+    </form>
+  );
+}
+function AudioDialog({ track, guide, onGuide, close, save }) {
+  const [file, setFile] = useState(track.backing),
+    [offset, setOffset] = useState(track.offset || 0),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  return (
+    <Dialog title="Audio settings" close={close}>
+      <div className="setting">
+        <span>
+          <Volume2 />
+          Guitar guide
+        </span>
+        <Toggle label="Guitar guide" on={guide} change={onGuide} />
+      </div>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            await save({ ...track, backing: file, offset: +offset });
+            close();
+          } catch (e) {
+            setError(e.message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label className="field">
+          Backing track
+          <span className="file-pick">
+            <Headphones size={17} />
+            {file?.name || 'Choose an audio file'}
+            <input
+              type="file"
+              aria-label="Backing audio file"
+              accept={audioAccept}
+              onChange={(e) => setFile(e.target.files[0] || file)}
+            />
+          </span>
+        </label>
+        {file && (
+          <>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setFile(null);
+                setOffset(0);
+              }}
+            >
+              Detach recording
+            </button>
+            <label className="field">
+              Audio offset (seconds)
+              <input
+                required
+                type="number"
+                step=".01"
+                value={offset}
+                onChange={(e) => setOffset(e.target.value)}
+              />
+            </label>
+            <p className="muted">Positive values skip into the recording. Negative values delay its start.</p>
+          </>
+        )}
+        <p className="hint">
+          <Headphones size={17} /> Use a Songhaven recording or an instrumental export from Karaoke Studio.
+        </p>
+        <button disabled={busy} className="primary full">
+          {busy ? 'Saving…' : 'Done'}
+        </button>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+createRoot(document.getElementById('root')).render(<App />);

@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { arrange, atTime, makeIndex } from '../src/music.js';
+import { parseAscii, readImport, ultraStar } from '../src/imports.js';
+import { yin } from '../src/yin.js';
+import { Player } from '../src/player.js';
+import { studies } from '../src/studies.js';
+import { pairedJobs } from '../server/songhaven.js';
+import { readScore } from '../src/score.js';
+import { importer, exporter } from '@coderline/alphatab/core';
+
+test('ASCII spacing preserves partial-bar rests, chords and two-digit frets', () => {
+  const song = parseAscii(
+    'e|--10----|----|\nB|--8-----|----|\nG|--------|----|\nD|--------|----|\nA|--------|----|\nE|--------|0---|',
+    60
+  );
+  assert.deepEqual(
+    song.notes.map((n) => [n.start, n.end, n.string, n.fret]),
+    [
+      [1, 4, 1, 10],
+      [1, 4, 2, 8],
+      [4, 8, 6, 0]
+    ]
+  );
+  assert.throws(() => parseAscii('not a tab'), /six aligned/);
+  assert.throws(() => parseAscii('e|30-|\nB|---|\nG|---|\nD|---|\nA|---|\nE|---|'), /frets/);
+});
+test('Songhaven pair keeps the GAP, relative breaks, pitches and Karaoke Studio instrumental', async () => {
+  const text =
+    '#TITLE:Sample\n#ARTIST:Tester\n#BPM:120\n#GAP:500\n#RELATIVE:YES\n#MP3:sample.wav\n: 0 4 0 test\n- 0 8\n: 0 4 2 next\nF 4 4 12 talk\nE';
+  const file = (n) => new File([''], n, { type: 'audio/wav' });
+  const selected = await readImport([
+    new File([text], 'sample.txt'),
+    file('sample.wav'),
+    file('sample (Karaoke).wav'),
+    file('sample (Vocals).wav')
+  ]);
+  assert.equal(selected.backing.name, 'sample (Karaoke).wav');
+  const chart = selected.parts[0].build();
+  assert.deepEqual(
+    chart.notes.map((n) => [n.midi, n.start, n.end]),
+    [
+      [60, 0.5, 1],
+      [62, 1.5, 2]
+    ]
+  );
+});
+test('out-of-range melody is shifted as a whole; duet shared part appears in both voices', () => {
+  const data = ultraStar('#BPM:60\nP1\n: 0 4 35 hi\nP2\n: 0 4 5 lo\nP3\n: 4 4 14 all\nE', 'Duet');
+  assert.equal(data.parts[0].octaves, -1);
+  assert.deepEqual(
+    data.parts[0].build().notes.map((n) => n.midi),
+    [83, 62]
+  );
+  assert.deepEqual(
+    data.parts[1].build().notes.map((n) => n.midi),
+    [65, 74]
+  );
+});
+test('a rest clears active notes while a sustained chord tone stays active', () => {
+  const raw = [
+    { string: 5, fret: 5, start: 0, end: 2 },
+    { string: 3, fret: 4, start: 0, end: 0.5 },
+    { string: 3, fret: 6, start: 1, end: 1.5 },
+    { string: 2, fret: 6, start: 3, end: 4 }
+  ];
+  const index = makeIndex(arrange(raw));
+  assert.deepEqual(
+    atTime(index, 0).active.map((n) => n.id),
+    [0, 1]
+  );
+  assert.deepEqual(
+    atTime(index, 1).active.map((n) => n.id),
+    [0, 2]
+  );
+  assert.deepEqual(atTime(index, 2).active, []);
+  assert.equal(atTime(index, 2, 1).upcoming[0].start, 3);
+  assert.equal(atTime(index, 3, 0).upcoming.length, 0);
+});
+test('Guitar Pro binary conversion retains physical strings, imported tempo and rests', () => {
+  const s = importer.ScoreLoader.loadAlphaTex('5.1 3.2 | 4.3 0.6');
+  s.masterBars[0].isRepeatStart = true;
+  s.masterBars[1].repeatCount = 2;
+  const chart = readScore(new exporter.Gp7Exporter().export(s), 'Practice').parts[0].build();
+  assert.equal(chart.bpm, 120);
+  assert.deepEqual(
+    chart.notes.map((n) => [n.string, n.fret, n.start]),
+    [
+      [1, 5, 0],
+      [2, 3, 0.5],
+      [3, 4, 2],
+      [6, 0, 2.5],
+      [1, 5, 4],
+      [2, 3, 4.5],
+      [3, 4, 6],
+      [6, 0, 6.5]
+    ]
+  );
+});
+test('MusicXML notation maps to the right concert pitch and honors tempo changes', () => {
+  const xml =
+    '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Melody</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><direction><sound tempo="60"/></direction><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure><measure number="2"><direction><sound tempo="120"/></direction><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>';
+  const song = readScore(new TextEncoder().encode(xml), 'MusicXML test').parts[0].build();
+  assert.deepEqual(
+    song.notes.map((n) => [n.midi, n.start, n.end]),
+    [
+      [60, 0, 4],
+      [64, 4, 6]
+    ]
+  );
+});
+test('transport retains its score position across speed changes and loops exactly to A', () => {
+  const p = new Player(studies[0]);
+  p.ctx = { currentTime: 3 };
+  p.guide = false;
+  p.playing = true;
+  p.resetClock(1);
+  p.ctx.currentTime = 4;
+  assert.equal(p.time, 2);
+  p.setSpeed(0.5);
+  p.ctx.currentTime = 5;
+  assert.equal(p.time, 2.5);
+  p.loop = { a: 1, b: 2.5 };
+  p.tick();
+  assert.equal(p.time, 1);
+  p.pause();
+  p.ctx.currentTime = 10;
+  assert.equal(p.time, 1);
+});
+test('Songhaven pairing preserves explicit choices and opt-outs', () => {
+  const c = { id: 'a', title: 'Friday I’m In Love', artist: 'The Cure' };
+  const j = {
+    id: 'j',
+    status: 'completed',
+    authorized: true,
+    filename: 'f.mp3',
+    title: "Friday I'm In Love",
+    artist: 'The Cure'
+  };
+  assert.equal(pairedJobs([c], [j]).get('a'), j);
+  assert.equal(pairedJobs([c], [{ ...j, chartOptOut: true }]).size, 0);
+  assert.equal(pairedJobs([c], [{ ...j, archived: true }]).size, 0);
+  assert.equal(pairedJobs([c], [{ ...j, title: 'Other', chartId: 'a' }]).size, 1);
+});
+test('the microphone detector resolves low E and rejects silence', () => {
+  const samples = Float32Array.from(
+    { length: 2048 },
+    (_, i) => 0.3 * Math.sin((2 * Math.PI * 82.4069 * i) / 48000)
+  );
+  assert.ok(Math.abs(yin(samples, 48000).freq - 82.4069) < 0.5);
+  assert.equal(yin(new Float32Array(2048), 48000), null);
+});

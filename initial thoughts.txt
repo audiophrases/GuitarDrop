@@ -1,0 +1,16 @@
+Guitar app to learn solos, riffs and songs from tabs / tablature / sheet music.
+
+Inspiration: Note Drop (and Guitar Hero) — notes scroll in time with the music, like karaoke lyrics but for guitar.
+
+What makes GuitarDrop better:
+- Show the note being played right now on a virtual fretboard (string + fret).
+- Show the HAND POSITION: which finger goes where, and where the hand sits on the neck.
+- Preview the NEXT notes coming up (ghosted / fading in), so the player can anticipate position shifts and plan fingering ahead of time.
+
+Things to work out:
+- Input: import tabs (Guitar Pro, MusicXML, ASCII tabs) or score.
+- Fingering logic: auto-suggest fingerings + positions; allow manual edits.
+- Look-ahead display: how many upcoming notes to show, and how to visualise shifts.
+- Playback: tempo control, slow-down, looping of tricky sections.
+- Sync with audio / backing track.
+- Optional: mic listening to check if the right note was played.
