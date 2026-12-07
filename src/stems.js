@@ -4,8 +4,8 @@ export const LYRICS_FILE = /\.(txt|lrc|srt|vtt)$/i;
 const KARAOKE =
   /(?:\s*[-_]\s*|\s*[([]\s*|\s+)(karaoke|instrumental|backing(?: track)?|minus[ -]?one|no[ -]?vocals?|without[ -]?vocals?|off[ -]?vocal|inst)\s*[)\]]?$/i;
 const VOCALS = /(?:\s*[-_]\s*|\s*[([]\s*|\s+)(vocals?|acapella|a[ -]?cappella)\s*[)\]]?$/i;
-const NO_GUITAR = /(?:^|[\s(_-])(?:no|minus|without)[ _-]?guitar\)?$/i;
-const GUITAR = /^(?:guitar|guitar only)$|\(guitar(?: only)?\)$/i;
+const NO_GUITAR = /(?:^|\s*[-_]\s*|\s*[(\[]\s*|\s+)(?:no|minus|without)[ _-]?guitar\s*[)\]]?$/i;
+const GUITAR = /(?:^|\s*[-_]\s*|\s*[(\[]\s*)guitar(?:[ -]only)?\s*[)\]]?$/i;
 const normal = (s) => s.normalize('NFC').toLowerCase();
 export const filePath = (file) => (file.webkitRelativePath || file.name).replace(/\\/g, '/');
 
@@ -16,6 +16,8 @@ export function describeFile(file) {
   let base = path.slice(slash + 1).replace(/\.[^.]+$/, '');
   const role = LYRICS_FILE.test(file.name)
     ? 'lyrics'
+    : NO_GUITAR.test(base) ? 'noGuitar'
+    : GUITAR.test(base) ? 'guitar'
     : KARAOKE.test(base)
       ? 'karaoke'
       : VOCALS.test(base)
@@ -23,6 +25,8 @@ export function describeFile(file) {
         : 'audio';
   if (role === 'karaoke') base = base.replace(KARAOKE, '');
   if (role === 'vocals') base = base.replace(VOCALS, '');
+  if (role === 'noGuitar') base = base.replace(NO_GUITAR, '');
+  if (role === 'guitar') base = base.replace(GUITAR, '');
   return { key: normal(directory + base.trim()), directory, base: base.trim(), role };
 }
 
@@ -37,8 +41,19 @@ export function selectAudioFiles(files, meta = {}) {
     named(meta.vocals) || audios.find((f) => f !== karaoke && describeFile(f).role === 'vocals') || null;
   const preferred = named(meta.audio);
   const audio =
-    preferred && preferred !== karaoke && preferred !== vocals
+    preferred && preferred !== karaoke && preferred !== vocals && preferred !== noGuitar && preferred !== guitar
       ? preferred
       : audios.find((f) => f !== karaoke && f !== vocals && f !== guitar && f !== noGuitar && describeFile(f).role === 'audio') || null;
   return { audio, karaoke, vocals, guitar, noGuitar };
+}
+
+export const mixLabels = {
+  noGuitar: 'No Guitar', audio: 'Original', guitar: 'Guitar Only',
+  karaoke: 'Karaoke', vocals: 'Vocals', custom: 'Attached recording'
+};
+export function automaticMix(recordings) {
+  return ['noGuitar', 'karaoke', 'audio', 'guitar', 'vocals'].find(role => recordings[role]);
+}
+export function selectedBacking(recordings = {}, mix = 'auto') {
+  return recordings[mix === 'auto' ? automaticMix(recordings) : mix] || null;
 }

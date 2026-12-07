@@ -879,6 +879,22 @@ kbd {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 15px;
 }
+.folder-controls, .lyric-sheet {
+  padding: 16px 20px;
+  margin-bottom: 18px;
+}
+.folder-controls p, .folder-controls small {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.folder-controls .card-title { flex-wrap: wrap; gap: 8px; }
+.folder-choice { border-top: 1px solid #d5dacd; padding: 12px 0; }
+.folder-choice .field { max-width: 100%; }
+.folder-choice select { min-width: 0; max-width: 100%; }
+.lyric-sheet { margin-top: 14px; }
+.lyric-sheet summary { cursor: pointer; font-weight: 650; }
+.lyric-sheet p { font-size: 14px; margin: 8px 0; }
+.lyric-sheet button { margin-right: 10px; }
 .library-track {
   display: flex;
   align-items: center;

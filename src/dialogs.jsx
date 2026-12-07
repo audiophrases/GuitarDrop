@@ -76,6 +76,9 @@ export function ImportDialog({ close, save, initialJob }) {
         title: title.trim() || parsed.title,
         artist: track.artist || parsed.artist || 'Imported track',
         art: 'import',
+        recordings: backing && backing !== parsed.backing ? { ...parsed.recordings, custom: backing } : parsed.recordings,
+        mix: backing !== parsed.backing ? 'custom' : 'auto',
+        lyrics: parsed.lyrics,
         backing
       });
       close();
@@ -119,7 +122,7 @@ export function ImportDialog({ close, save, initialJob }) {
                 ref={file}
                 type="file"
                 multiple
-                accept={chartAccept + ',' + audioAccept}
+                accept={chartAccept + ',' + audioAccept + ',.lrc,.srt,.vtt'}
                 aria-label="Chart and optional audio files"
                 onChange={(e) => read(e.target.files)}
               />
@@ -143,8 +146,7 @@ export function ImportDialog({ close, save, initialJob }) {
                 <span>Guitar Pro, MusicXML, ASCII tab or UltraStar TXT</span>
               </button>
               <p className="hint">
-                <Headphones size={17} /> Include Songhaven’s Audio + TXT pair or a Karaoke Studio backing stem
-                in the same selection.
+                <Headphones size={17} /> Include the original, guitar mixes and lyrics in the same selection.
               </p>
             </>
           ) : mode === 'songhaven' ? (

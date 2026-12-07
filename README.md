@@ -29,13 +29,17 @@ Open [GuitarDrop](http://127.0.0.1:4321/). Imported charts, attached recordings 
 
 ## Bring in music
 
+For downloaded Guitar Pro tabs, start GuitarDrop locally and click **Library → Watch Downloads** once. Download the tab from Songsterr as usual. While GuitarDrop is open it checks your Downloads folder and subfolders every five seconds, waits for files to finish copying, and adds the score to this browser’s library. The watch setting survives a reload. For a different browser download location, set `GUITARDROP_TABS_DIR` to that directory before starting the launcher.
+
+GuitarDrop pairs the score with a completed SongHaven recording by artist and title, including recording versions such as live or acoustic. The Library asks for a choice when multiple recordings or guitar parts fit. A tab can be used on its own while waiting for audio. SongHaven’s original, Studio mixes and paired UltraStar lyrics can arrive later and update the same entry. You can also keep same-named audio, mixes and TXT, LRC, SRT or VTT lyrics beside a downloaded tab. Select a mix under **Audio settings → Recording**. Open **Lyrics** below the tablature and click a timestamp to seek.
+
 | Source | How to use it |
 | --- | --- |
 | Guitar Pro or MusicXML | Choose **Import tab → Choose files**. Select a six-string guitar or pitched staff when the score has multiple parts. The importer reads written string and fret directions, tuning, capo, tempo changes, repeats and techniques. Pitched notation receives suggested guitar positions. |
 | ASCII tablature | Paste six aligned lines or open a TXT or TAB file. Use high e through low E, with a vertical bar before the fret numbers. Set a tempo. Each bar spans four beats, with timing estimated from horizontal spacing. Supported symbols: `7b9` bend, `7b9r7` bend and release, `5h7` hammer-on, `7p5` pull-off, `5/7` and `7\5` slides, a lone `/` or `\` to slide in or off, `~` vibrato, `x` dead note and `<12>` natural harmonic. |
 | Songhaven library | Choose **Import tab → Songhaven**. Select a guitar tab attached to an active download, or a vocal melody from an UltraStar chart. Either can include its paired recording. Songhaven’s **Downloads → Guitar practice** opens the picker for that specific arrangement. The local launcher reads the sibling Songhaven directory, including when Songhaven is closed. |
 | Songhaven export | Select the Audio + TXT files together. UltraStar pitches become a guitar arrangement of the vocal melody. Select a voice for duets. A whole-octave shift is shown if needed to fit the guitar. |
-| GuitarDrop Studio | Double-click **guitardrop-studio.bat**. It opens Singing’s Karaoke Studio, preset to isolate the guitar, from the sibling singing folder. Under **Watch the Songhaven folder**, choose songhaven\downloads once. Every song there gets **(Guitar)** and **(No Guitar)** MP3s saved beside it, and new downloads follow while the page stays open. The studio remembers its own folder, so it never makes karaoke versions. Import the score with **(No Guitar)** to play along, or with **(Guitar)** alone to listen to the part. When several audio files are selected, GuitarDrop prefers the no-guitar mix, then the karaoke instrumental. You can switch the recording later under **Audio settings**. |
+| GuitarDrop Studio | Double-click **guitardrop-studio.bat**. Under **Watch the Songhaven folder**, choose `songhaven\downloads`. Approve the songs to process and keep Studio open. It writes **(Guitar)** and **(No Guitar)** beside each original. GuitarDrop’s library watcher picks up both. **Automatic** uses No Guitar first, followed by Karaoke, Original and Guitar Only when available. |
 
 ## Practice
 
@@ -57,5 +61,5 @@ npm test
 npm run build
 ~~~
 
-The production build is written to dist. To run it locally with the Songhaven picker, stop the development server and run npm exec vite preview. A static host supports file imports and practice playback. The Songhaven picker needs the local server.
+The production build is written to dist. To run it locally with the Songhaven picker and folder watcher, stop the development server and run npm exec vite preview. A static host supports manual file imports and practice playback.
 

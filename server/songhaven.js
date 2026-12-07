@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { chartMatches } from './chartMatching.js';
+import { folderLibrary } from './folderLibrary.js';
 
 const root = fileURLToPath(new URL('../../songhaven/', import.meta.url));
 const types = {
@@ -12,24 +13,28 @@ const types = {
   '.mp4': 'audio/mp4',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.weba': 'audio/webm',
   '.opus': 'audio/ogg',
   '.flac': 'audio/flac',
   '.aac': 'audio/aac',
   '.webm': 'audio/webm'
 };
-function availableJob(job) {
+export function availableJob(job) {
   return job.status === 'completed' && !job.archived && job.authorized && job.filename;
 }
 function availableTab(job) {
   return availableJob(job) && /^[a-f\d-]{36}\.(?:gp[345x]?|musicxml|mxl|xml|tab|txt)$/i.test(job.guitarTab?.file || '');
 }
+export function pairedChart(charts, job) {
+  return charts.find(c => c.id === job.chartId) ||
+    (!job.chartOptOut && charts.find(c => chartMatches(c, job)));
+}
 export function pairedJobs(charts, jobs) {
   const result = new Map();
   for (const job of jobs) {
     if (!availableJob(job)) continue;
-    const match =
-      charts.find((c) => c.id === job.chartId) ||
-      (!job.chartOptOut && charts.find((c) => chartMatches(c, job)));
+    const match = pairedChart(charts, job);
     if (match) result.set(match.id, job);
   }
   return result;
@@ -39,7 +44,7 @@ const json = (res, code, body) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify(body));
 };
-async function route(req, res, libraryRoot) {
+async function route(req, res, libraryRoot, watched) {
   res.setHeader('Cache-Control', 'no-store');
   const host = req.headers.host;
   if (
@@ -52,11 +57,13 @@ async function route(req, res, libraryRoot) {
     return json(res, 403, { error: 'Open GuitarDrop on localhost to use Songhaven.' });
   if (req.method !== 'GET' || req.headers['x-guitardrop'] !== 'library')
     return json(res, 403, { error: 'Open the Songhaven picker in GuitarDrop.' });
+  const url = new URL(req.url, 'http://localhost');
   let library;
   try {
     library = JSON.parse(await readFile(path.join(libraryRoot, 'data', 'library.json'), 'utf8'));
   } catch {
-    return json(res, 404, {
+    if (url.pathname.startsWith('/watch')) library = { unavailable: true };
+    else return json(res, 404, {
       error: 'Songhaven’s local library is unavailable. Use Choose files to import an exported chart.'
     });
   }
@@ -65,7 +72,10 @@ async function route(req, res, libraryRoot) {
   const paired = pairedJobs(charts, jobs);
   const tabJobs = jobs.filter(availableTab);
   const downloads = path.join(libraryRoot, 'downloads');
-  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/watch' || url.pathname.startsWith('/watch/')) {
+    const active = jobs.filter(availableJob).map(job => ({ ...job, chart: pairedChart(charts, job) }));
+    return watched(url.pathname, active, library.unavailable, res, json);
+  }
   if (url.pathname === '/')
     return json(
       res,
@@ -73,7 +83,8 @@ async function route(req, res, libraryRoot) {
       [
         ...tabJobs.map(j => ({ id: j.id, title: j.title, artist: j.artist, kind: 'tab', paired: true,
           extension: path.extname(j.guitarTab.file) })),
-        ...charts.map(c => ({ id: c.id, title: c.title, artist: c.artist, kind: 'melody', paired: paired.has(c.id) }))
+        ...charts.map(c => ({ id: c.id, title: c.title, artist: c.artist, kind: 'melody', paired: paired.has(c.id),
+          jobId: paired.get(c.id)?.id }))
       ]
     );
   const jobMatch = /^\/jobs\/([\w-]+)\/(tab|audio)$/.exec(url.pathname);
@@ -106,9 +117,10 @@ async function sendFile(res, directory, filename, type) {
   res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(filename));
   await pipeline(createReadStream(file), res);
 }
-export function localLibrary(server, libraryRoot = root) {
+export function localLibrary(server, libraryRoot = root, tabFolder) {
+  const watched = folderLibrary(libraryRoot, tabFolder, types);
   server.middlewares.use('/api/songhaven', (req, res) => {
-    route(req, res, libraryRoot).catch(() => {
+    route(req, res, libraryRoot, watched).catch(() => {
       if (!res.headersSent)
         json(res, 404, {
           error: 'Recording unavailable. Import the chart on its own or select a local backing file.'

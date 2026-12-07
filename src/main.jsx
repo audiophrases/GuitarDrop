@@ -28,7 +28,9 @@ import { studies } from './studies.js';
 import { atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
 import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
-import { savedTracks, saveTrack } from './storage.js';
+import { savedTracks, saveTrack, updateTrack } from './storage.js';
+import { automaticMix, mixLabels, selectedBacking } from './stems.js';
+import { FolderControls, useFolderLibrary } from './folderLibrary.jsx';
 import { yin } from './yin.js';
 import { Fretboard, Hand, Tablature } from './diagrams.jsx';
 import { audioAccept, Dialog, EditDialog, ImportDialog } from './dialogs.jsx';
@@ -94,6 +96,8 @@ function App() {
   const { active, upcoming } = atTime(index, now, ahead);
   const focus = active.find((n) => n.id === chosenId) || active[0];
   const selectedAt = useRef(0);
+  const [libraryReady, setLibraryReady] = useState(false);
+  const watcher = useFolderLibrary(libraryReady, tracks, installTrack);
   function refresh() {
     setNow(player.time);
     setRunning(!!player.playing);
@@ -177,6 +181,7 @@ function App() {
         if (!live) return;
         const map = new Map([...studies, ...records].map((t) => [t.id, t]));
         setTracks([...map.values()]);
+        setLibraryReady(true);
         let last;
         try {
           last = localStorage.getItem('guitardrop-current');
@@ -258,21 +263,44 @@ function App() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  async function persist(t, isNew = false) {
-    await saveTrack(t);
+  function installTrack(t) {
     setTracks((all) =>
       all.some((old) => old.id === t.id) ? all.map((old) => (old.id === t.id ? t : old)) : [...all, t]
     );
-    if (isNew) {
-      select(t);
-      return;
-    }
     if (t.id !== player.track.id) return;
     if (t.backing !== player.track.backing) player.setBacking(t.backing, t.offset || 0);
     player.offset = t.offset || 0;
     player.track = t;
+    if (b > t.duration || player.loop?.b > t.duration) {
+      setB(t.duration);
+      setLoop(false);
+      player.loop = null;
+    }
     player.seek(player.time);
     refresh();
+  }
+  async function persist(t, isNew = false) {
+    if (isNew) {
+      await saveTrack(t);
+      installTrack(t);
+      select(t);
+    } else {
+      const patch = Object.fromEntries(Object.entries(t).filter(([key, value]) => value !== track[key]));
+      const saved = await updateTrack(t.id, current => {
+        const base = current || track;
+        if (patch.recordings) {
+          const merged = { ...base.recordings };
+          for (const role of Object.keys(mixLabels)) {
+            if (patch.recordings[role] === track.recordings?.[role]) continue;
+            if (patch.recordings[role]) merged[role] = patch.recordings[role];
+            else delete merged[role];
+          }
+          patch.recordings = merged;
+        }
+        return { ...base, ...patch };
+      });
+      installTrack(saved);
+    }
   }
   function applyLoop(start, end, enable) {
     if (
@@ -431,6 +459,14 @@ function App() {
                   </div>
                 </div>
                 <Tablature {...{ track, index, time: now, seek }} />
+                {track.lyrics?.lines?.length > 0 && <details className="card lyric-sheet">
+                  <summary>Lyrics</summary>
+                  {track.lyrics.lines.map((line, i) => <p key={i}>
+                    {Number.isFinite(line.start) && <button className="text-btn" onClick={() => seek(Math.max(0, line.start - (track.offset || 0)))}>
+                      {formatTime(line.start)}
+                    </button>}{line.text}
+                  </p>)}
+                </details>}
                 <div className="shortcuts">
                   <span>
                     <kbd>Space</kbd> Play / pause
@@ -653,6 +689,7 @@ function App() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+            <FolderControls watcher={watcher} />
             <div className="library-grid">
               {visibleTracks.map((t) => (
                 <button className="library-track card" key={t.id} onClick={() => select(t)}>
@@ -730,11 +767,17 @@ function LoopRange({ a, b, duration, apply }) {
   );
 }
 function AudioDialog({ track, setGuide, close, save }) {
-  const [file, setFile] = useState(track.backing),
+  const [mix, setMix] = useState(track.mix || (track.backing && !track.recordings ? 'custom' : 'auto')),
+    [attached, setAttached] = useState(null),
+    [detached, setDetached] = useState([]),
     [offset, setOffset] = useState(track.offset || 0),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  // Shown as it will be with the recording chosen here, before Done.
+  const recordings = { ...(track.recordings || (track.backing ? { custom: track.backing } : {})) };
+  for (const role of detached) delete recordings[role];
+  if (attached) recordings.custom = attached;
+  const preferred = automaticMix(recordings);
+  const file = selectedBacking(recordings, mix);
   const guide = guideOn({ ...track, backing: file });
   return (
     <Dialog title="Audio settings" close={close}>
@@ -757,7 +800,7 @@ function AudioDialog({ track, setGuide, close, save }) {
           e.preventDefault();
           setBusy(true);
           try {
-            await save({ ...track, backing: file, offset: +offset });
+            await save({ ...track, recordings, mix, backing: file, offset: +offset });
             close();
           } catch (e) {
             setError(e.message);
@@ -767,7 +810,16 @@ function AudioDialog({ track, setGuide, close, save }) {
         }}
       >
         <label className="field">
-          Backing track
+          Recording
+          <select aria-label="Recording" value={mix} onChange={e => setMix(e.target.value)}>
+            <option value="auto">Automatic{preferred ? ' · ' + mixLabels[preferred] : ''}</option>
+            {Object.entries(mixLabels).filter(([key]) => recordings[key]).map(([key, name]) =>
+              <option key={key} value={key}>{name}</option>)}
+            <option value="none">No recording</option>
+          </select>
+        </label>
+        <label className="field">
+          Attach audio file
           <span className="file-pick">
             <Headphones size={17} />
             {file?.name || 'Choose an audio file'}
@@ -775,7 +827,9 @@ function AudioDialog({ track, setGuide, close, save }) {
               type="file"
               aria-label="Backing audio file"
               accept={audioAccept}
-              onChange={(e) => setFile(e.target.files[0] || file)}
+              onChange={(e) => {
+                if (e.target.files[0]) { setAttached(e.target.files[0]); setMix('custom'); }
+              }}
             />
           </span>
         </label>
@@ -785,7 +839,10 @@ function AudioDialog({ track, setGuide, close, save }) {
               type="button"
               className="text-btn"
               onClick={() => {
-                setFile(null);
+                const role = mix === 'auto' ? preferred : mix;
+                setDetached([...detached, role]);
+                if (role === 'custom') setAttached(null);
+                setMix('none');
                 setOffset(0);
               }}
             >

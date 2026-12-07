@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight, Headphones } from 'lucide-react';
+import { loadAsset } from './folderImport.js';
 
 async function request(path) {
   const res = await fetch('/api/songhaven/' + path, { headers: { 'X-GuitarDrop': 'library' } });
@@ -39,14 +40,11 @@ export function SonghavenPicker({ choose, initialJob }) {
       const score = tab ? await response.blob() : (await response.json()).text;
       const files = [new File([score], row.title + (tab ? row.extension : '.txt'))];
       if (row.paired && withAudio) {
-        const res = await request(prefix + 'audio');
-        const ext = decodeURIComponent(
-          res.headers.get('Content-Disposition')?.split("UTF-8''")[1] || 'recording.mp3'
-        )
-          .split('.')
-          .pop();
-        const blob = await res.blob();
-        files.push(new File([blob], row.artist + ' - ' + row.title + '.' + ext, { type: blob.type }));
+        const job = await (await request('watch/song/' + encodeURIComponent(tab ? row.id : row.jobId))).json();
+        if (!Object.keys(job.files).some(key => key !== 'lyrics')) throw Error('Paired audio unavailable. You can import the chart on its own.');
+        for (const [role, asset] of Object.entries(job.files)) {
+          if (role !== 'lyrics' || tab) files.push(await loadAsset(asset));
+        }
       }
       await choose(files, row);
     } catch (e) {
@@ -62,7 +60,7 @@ export function SonghavenPicker({ choose, initialJob }) {
       </p>
       <label className="pair-check">
         <input type="checkbox" checked={withAudio} onChange={(e) => setWithAudio(e.target.checked)} />
-        Include paired recording
+        Include paired recording and available mixes
       </label>
       {selectedJob && rows && <>
         {!rows.some(r => r.kind === 'tab' && r.id === selectedJob) &&

@@ -1,5 +1,6 @@
 // Adapted from Singing Studio's IndexedDB media store. The chart and its paired
 // recording commit together so a failed import cannot leave a partial track.
+import { selectedBacking } from './stems.js';
 let connection;
 function open() {
   if (!connection)
@@ -23,5 +24,28 @@ async function transaction(mode, action) {
     tx.onabort = tx.onerror = () => reject(tx.error || req.error);
   });
 }
-export const savedTracks = () => transaction('readonly', (s) => s.getAll());
-export const saveTrack = (track) => transaction('readwrite', (s) => s.put(track));
+function playable(track) {
+  if (!track?.recordings) return track;
+  return { ...track, backing: selectedBacking(track.recordings, track.mix) };
+}
+function stored(track) {
+  if (!track.recordings) return track;
+  const { backing, ...record } = track;
+  return record;
+}
+export const savedTracks = async () => (await transaction('readonly', s => s.getAll())).map(playable);
+export const saveTrack = track => transaction('readwrite', s => s.put(stored(track)));
+
+// Read and merge in one transaction so a late mix and a fingering edit coexist.
+export async function updateTrack(id, apply) {
+  let updated;
+  await transaction('readwrite', store => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      updated = playable(apply(playable(request.result)));
+      if (updated) store.put(stored(updated));
+    };
+    return request;
+  });
+  return updated;
+}

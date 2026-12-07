@@ -1,7 +1,8 @@
 import { after, chart, STANDARD } from './music.js';
 import { bendCurve } from './techniques.js';
 import { decodeText } from './text.js';
-import { AUDIO_FILE, selectAudioFiles } from './stems.js';
+import { AUDIO_FILE, LYRICS_FILE, selectAudioFiles, selectedBacking } from './stems.js';
+import { readLyrics } from './lyrics.js';
 
 export const chartAccept = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.tab,.txt';
 const baseName = (name) => name.replace(/\.[^.]+$/, '');
@@ -172,9 +173,18 @@ export function ultraStar(text, name) {
 }
 
 export async function readImport(files) {
-  const scores = files.filter((f) => !audioFile(f));
+  const documents = files.filter((f) => !audioFile(f));
+  const explicitScores = documents.filter(f => !LYRICS_FILE.test(f.name));
+  const texts = documents.filter(f => /\.txt$/i.test(f.name));
+  const asciiScores = [];
+  if (documents.length > 1) {
+    for (const f of texts) {
+      if (/^\s*(?:[a-g][#b]?)?\s*\|[-0-9x<>]/im.test(decodeText(await f.arrayBuffer()))) asciiScores.push(f);
+    }
+  }
+  const scores = explicitScores.length || asciiScores.length ? [...explicitScores, ...asciiScores] : texts;
   if (scores.length !== 1)
-    throw Error('Choose one chart. You can include its recording and karaoke stem in the same selection.');
+    throw Error('Choose one chart together with its recordings and optional lyrics.');
   const file = scores[0];
   const name = baseName(file.name);
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -192,6 +202,9 @@ export async function readImport(files) {
     const { readScore } = await import('./score.js');
     result = readScore(bytes, name);
   }
-  const stems = selectAudioFiles(files, result);
-  return { ...result, backing: stems.noGuitar || stems.karaoke || stems.audio || stems.guitar || null };
+  const companion = documents.find(f => f !== file && LYRICS_FILE.test(f.name));
+  const lyrics = companion ? await readLyrics(companion) : /\.txt$/i.test(file.name) && !result.ascii ? await readLyrics(file) : null;
+  const roles = selectAudioFiles(files, { ...result, ...lyrics?.meta });
+  const recordings = Object.fromEntries(Object.entries(roles).filter(([, f]) => f));
+  return { ...result, recordings, backing: selectedBacking(recordings), lyrics };
 }
