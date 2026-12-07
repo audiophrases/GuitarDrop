@@ -222,6 +222,17 @@ main {
   background: #e8c29a;
   color: #773c26;
 }
+.burn {
+  background: radial-gradient(circle at 28% 112%, #f6b15a 0 16%, #c9552e 40%, #3f1d16 78%);
+}
+.burn i {
+  width: 72%;
+  height: 30%;
+  border-top: 3px solid #ffe3bd;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  transform: translateY(20%);
+  box-shadow: 0 -6px 12px -6px #ffd39a;
+}
 .artwork.ode svg,
 .artwork.import svg {
   width: 50%;
@@ -636,6 +647,35 @@ kbd {
   font-family: monospace;
   font-size: 11px;
   border-radius: 50%;
+}
+.technique-steps {
+  list-style: none;
+  margin: -4px 20px 14px;
+  padding: 9px 11px;
+  display: grid;
+  gap: 5px;
+  border-radius: 9px;
+  background: #fbefe6;
+  color: #7a3d20;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.technique-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.technique-steps svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #c9592e;
+}
+.next-notes button small {
+  margin-left: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #b2552d;
 }
 .next-group {
   padding: 12px 19px 15px;

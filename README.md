@@ -1,6 +1,20 @@
 # GuitarDrop
 
-A local six-string guitar practice studio. Play one of four included studies or import a chart. The fretboard labels the left-hand finger, the scrolling tab labels the fret, and the bracket shows the current hand position. Ghost markers preview the next notes: the next one is nearly solid and later ones fade, so a marker brightens as its note approaches. Select a note in **Up next** to jump to it.
+A local six-string guitar practice studio. Play one of five included studies or import a chart. The fretboard labels the left-hand finger, the scrolling tab labels the fret, and the bracket shows the current hand position. Ghost markers preview the next notes: the next one is nearly solid and later ones fade, so a marker brightens as its note approaches. Select a note in **Up next** to jump to it.
+
+The fretboard plays guitar techniques the way a hand does them:
+
+| Technique | On the fretboard |
+| --- | --- |
+| Bend, release, pre-bend | The string bends across the neck at the finger, toward a dashed target marked ½, full or 1½. The thin strings push toward the bass strings, while the low E and A pull the other way. |
+| Slide | The finger travels along a dotted track to the next fret, slides in from below or above, or slides off. |
+| Hammer-on, pull-off | An H or P arc joins the two notes. A hammered finger lands on the fret, and a pulled finger flicks off the string. |
+| Vibrato | The string wiggles in a small, repeated bend, wider for wide vibrato. |
+| Palm mute, dead note | A **P.M.** tag sits at the bridge end, and the string stops ringing at once. A dead note is an X. |
+| Natural harmonic | A diamond sits over the fret wire, where you touch the string lightly, and the note chimes. |
+| Tap | A blue **T** marks the picking hand. |
+
+A picked string blurs and settles as it rings, and lifted fingers fade out. **Hand guide** spells out each step, **Up next** marks upcoming techniques, and the scrolling tab prints the usual tab symbols. The synthesized guide bends, slides and adds vibrato in step with the fretboard. **Slow Burn** uses every technique. If your system is set to reduce motion, the decorative movement stays off but bends and slides still move.
 
 ## Run
 
@@ -17,8 +31,8 @@ Open [GuitarDrop](http://127.0.0.1:4321/). Imported charts, attached recordings 
 
 | Source | How to use it |
 | --- | --- |
-| Guitar Pro or MusicXML | Choose **Import tab → Choose files**. Select a six-string guitar or pitched staff when the score has multiple parts. The importer reads written string and fret directions, tuning, capo, tempo changes and repeats. Pitched notation receives suggested guitar positions. |
-| ASCII tablature | Paste six aligned lines or open a TXT or TAB file. Use high e through low E, with a vertical bar before the fret numbers. Set a tempo. Each bar spans four beats, with timing estimated from horizontal spacing. |
+| Guitar Pro or MusicXML | Choose **Import tab → Choose files**. Select a six-string guitar or pitched staff when the score has multiple parts. The importer reads written string and fret directions, tuning, capo, tempo changes, repeats and techniques. Pitched notation receives suggested guitar positions. |
+| ASCII tablature | Paste six aligned lines or open a TXT or TAB file. Use high e through low E, with a vertical bar before the fret numbers. Set a tempo. Each bar spans four beats, with timing estimated from horizontal spacing. Supported symbols: `7b9` bend, `7b9r7` bend and release, `5h7` hammer-on, `7p5` pull-off, `5/7` and `7\5` slides, a lone `/` or `\` to slide in or off, `~` vibrato, `x` dead note and `<12>` natural harmonic. |
 | Songhaven library | Choose **Import tab → Songhaven**. Select a guitar tab attached to an active download, or a vocal melody from an UltraStar chart. Either can include its paired recording. Songhaven’s **Downloads → Guitar practice** opens the picker for that specific arrangement. The local launcher reads the sibling Songhaven directory, including when Songhaven is closed. |
 | Songhaven export | Select the Audio + TXT files together. UltraStar pitches become a guitar arrangement of the vocal melody. Select a voice for duets. A whole-octave shift is shown if needed to fit the guitar. |
 | GuitarDrop Studio | Double-click **guitardrop-studio.bat**. It opens Singing’s Karaoke Studio, preset to isolate the guitar, from the sibling singing folder. Under **Watch the Songhaven folder**, choose songhaven\downloads once. Every song there gets **(Guitar)** and **(No Guitar)** MP3s saved beside it, and new downloads follow while the page stays open. The studio remembers its own folder, so it never makes karaoke versions. Import the score with **(No Guitar)** to play along, or with **(Guitar)** alone to listen to the part. When several audio files are selected, GuitarDrop prefers the no-guitar mix, then the karaoke instrumental. You can switch the recording later under **Audio settings**. |
@@ -34,9 +48,9 @@ Open [GuitarDrop](http://127.0.0.1:4321/). Imported charts, attached recordings 
 
 ## Scope and reuse
 
-Guitar Pro and MusicXML parsing use [alphaTab’s score importer](https://alphatab.net/docs/reference/types/importer/scoreloader/). Practice playback covers fretted pitches, rests, chords and tied notes. Expressive details such as bends, slides and vibrato use the written fret pitches. ASCII input assumes standard tuning. Score images and PDFs require conversion to MusicXML or tablature before import.
+Guitar Pro and MusicXML parsing use [alphaTab’s score importer](https://alphatab.net/docs/reference/types/importer/scoreloader/). Practice playback covers fretted pitches, rests, chords, tied notes and the techniques above. Guitar Pro files carry all of them. alphaTab’s MusicXML reader brings bends, hammer-ons, pull-offs, taps and vibrato, but not slides. Trills, whammy-bar dips and let-ring use the written notes. ASCII input assumes standard tuning. Score images and PDFs require conversion to MusicXML or tablature before import.
 
-The local Songhaven adapter reuses its title/artist matching and chart-pairing rules, including explicit selection, opt-out and recording versions. Singing contributed the original-time playback model, Karaoke Studio stem selection, text decoding, YIN pitch detector and the opening melody of its Beethoven study. Copperline Shuffle, Midnight Run and Open Water are original practice studies.
+The local Songhaven adapter reuses its title/artist matching and chart-pairing rules, including explicit selection, opt-out and recording versions. Singing contributed the original-time playback model, Karaoke Studio stem selection, text decoding, YIN pitch detector and the opening melody of its Beethoven study. Copperline Shuffle, Slow Burn, Midnight Run and Open Water are original practice studies.
 
 ~~~sh
 npm test

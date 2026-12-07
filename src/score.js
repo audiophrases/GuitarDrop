@@ -1,6 +1,35 @@
 import { importer, midi, Settings } from '@coderline/alphatab/core';
 import { after, chart, STANDARD } from './music.js';
 
+// alphaTab's bend points run 0–60 across the note, in quarter tones.
+const bendPoints = (note, start, end) =>
+  note.bendPoints.map((p) => [start + (p.offset / 60) * (end - start), p.value / 2]);
+const HARMONICS = [null, 'natural', 'artificial', 'pinch', 'tap', 'semi', 'feedback'];
+// alphaTab's note and beat effects as GuitarDrop techniques (see techniques.js).
+// legatoTargets carries "not picked" from a legato slide to the note it reaches.
+function techniquesOf(note, beat, start, end, legatoTargets) {
+  const t = {};
+  if (note.hasBend) t.bend = bendPoints(note, start, end);
+  const out = note.slideOutType;
+  if ((out === 1 || out === 2) && note.slideTarget) {
+    t.slide = { type: out === 1 ? 'shift' : 'legato', semis: note.slideTarget.fret - note.fret };
+    if (out === 2) legatoTargets.set(note.slideTarget.id, 'slide');
+  } else if (out === 3) t.slide = { type: 'up' };
+  else if (out === 4) t.slide = { type: 'down' };
+  if (note.slideInType === 1) t.slideIn = 'below';
+  else if (note.slideInType === 2) t.slideIn = 'above';
+  const from = note.hammerPullOrigin;
+  if (from) t.legato = note.realValueWithoutHarmonic >= from.realValueWithoutHarmonic ? 'hammer' : 'pull';
+  else if (legatoTargets.has(note.id)) t.legato = legatoTargets.get(note.id);
+  const vibrato = note.vibrato || beat.vibrato;
+  if (vibrato) t.vibrato = Math.min(2, vibrato);
+  if (note.isPalmMute) t.palmMute = true;
+  if (note.isDead) t.dead = true;
+  if (note.harmonicType) t.harmonic = { type: HARMONICS[note.harmonicType] || 'natural', midi: note.realValue };
+  if (beat.tap || note.isLeftHandTapped) t.tap = true;
+  return t;
+}
+
 export function readScore(bytes, filename) {
   let score;
   try {
@@ -43,7 +72,8 @@ export function readScore(bytes, filename) {
         build() {
           const tuning = staff.tuning.length ? staff.tuning.map((n) => n + staff.capo) : STANDARD;
           const notes = [];
-          const tied = new Map();
+          const tied = new Map(),
+            legatoTargets = new Map();
           for (const occurrence of bars) {
             const bar = staff.bars[occurrence.masterBar.index];
             for (const voice of bar?.voices || []) {
@@ -53,18 +83,24 @@ export function readScore(bytes, filename) {
                   end = seconds(tick + beat.playbackDuration);
                 if (end <= start) continue;
                 for (const note of beat.notes) {
-                  if (note.isDead || note.isPercussion) continue;
+                  if (note.isPercussion) continue;
                   const origin = note.isTieDestination && tied.get(note.tieOrigin?.id);
                   if (origin && Math.abs(origin.end - start) < 0.002) {
+                    // A tie holds the note on; its bend (hold or release) and vibrato carry over.
                     origin.end = end;
+                    const more = techniquesOf(note, beat, start, end, legatoTargets);
+                    if (more.bend) origin.bend = [...(origin.bend || []), ...more.bend];
+                    if (more.vibrato) origin.vibrato ||= more.vibrato;
+                    if (more.slide) origin.slide = more.slide;
                     tied.set(note.id, origin);
                     continue;
                   }
                   const entry = {
                     start,
                     end,
-                    midi: note.realValue,
-                    finger: note.leftHandFinger > 0 ? note.leftHandFinger : undefined
+                    midi: note.harmonicType ? note.realValueWithoutHarmonic : note.realValue,
+                    finger: note.leftHandFinger > 0 ? note.leftHandFinger : undefined,
+                    ...techniquesOf(note, beat, start, end, legatoTargets)
                   };
                   if (note.isStringed && staff.tuning.length) {
                     entry.string = 7 - note.string; // alphaTab numbers from the lowest string.

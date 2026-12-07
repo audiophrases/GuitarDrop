@@ -21,10 +21,12 @@ import {
   SlidersHorizontal,
   Upload,
   Volume2,
+  Waves,
   X
 } from 'lucide-react';
 import { studies } from './studies.js';
 import { atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
+import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
 import { savedTracks, saveTrack } from './storage.js';
 import { yin } from './yin.js';
@@ -67,6 +69,7 @@ function App() {
     [id, setId] = useState(studies[0].id);
   const track = tracks.find((t) => t.id === id) || studies[0];
   const [player] = useState(() => new Player(studies[0]));
+  const [clock] = useState(() => () => player.time);
   const [view, setView] = useState('studio'),
     [dialog, setDialog] = useState(() => new URLSearchParams(location.search).get('songhaven') ? 'songhaven' : ''),
     [error, setError] = useState('');
@@ -370,7 +373,7 @@ function App() {
             <div className="workspace">
               <div className="primary-col">
                 <div className="player-card card">
-                  <Fretboard {...{ track, active, upcoming, ahead, setAhead }} />
+                  <Fretboard {...{ track, index, time: now, clock, running, ahead, setAhead }} />
                   <div className="transport">
                     <div className="time-row">
                       <span>{formatTime(now)}</span>
@@ -461,7 +464,7 @@ function App() {
                   <div className="hand-display">
                     <div>
                       <div className="mini-label">Current note</div>
-                      <strong className="note-name">{focus ? noteName(focus.midi) : 'Rest'}</strong>
+                      <strong className="note-name">{focus ? (focus.dead ? 'Muted' : noteName(sounding(focus))) : 'Rest'}</strong>
                       <div className="hand-caption">
                         {focus ? 'String ' + focus.string + ' · Fret ' + focus.fret : 'Let the strings rest'}
                       </div>
@@ -472,17 +475,33 @@ function App() {
                     <div className="chord-choices">
                       {active.map((n) => (
                         <button key={n.id} aria-pressed={focus === n} onClick={() => setChosenId(n.id)}>
-                          {noteName(n.midi)}
+                          {noteName(sounding(n))}
                         </button>
                       ))}
                     </div>
                   )}
                   <div className="finger-detail">
-                    <b>{focus?.finger || '○'}</b>
+                    <b>{focus?.dead ? '×' : focus?.tap ? 'T' : focus?.finger || '○'}</b>
                     <span>
-                      {focus ? (focus.finger ? FINGERS[focus.finger] + ' finger' : 'Open string') : 'Rest'}
+                      {focus
+                        ? focus.tap
+                          ? 'Picking hand'
+                          : focus.finger
+                            ? FINGERS[focus.finger] + ' finger'
+                            : 'Open string'
+                        : 'Rest'}
                     </span>
                   </div>
+                  {describe(focus).length > 0 && (
+                    <ul className="technique-steps" aria-label="Technique">
+                      {describe(focus).map((step) => (
+                        <li key={step}>
+                          <Waves size={14} />
+                          {step}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <div className="next-group">
                     <div className="mini-label">Up next</div>
                     <div className="next-notes">
@@ -491,10 +510,14 @@ function App() {
                           <React.Fragment key={n.id}>
                             {i > 0 && <ChevronRight size={12} />}
                             <button
-                              title={'String ' + n.string + ' · fret ' + n.fret + ' · seek'}
+                              title={
+                                'String ' + n.string + ' · fret ' + n.fret +
+                                (describe(n).length ? ' · ' + describe(n).join(' · ') : '') + ' · seek'
+                              }
                               onClick={() => seek(n.start)}
                             >
-                              {noteName(n.midi)}
+                              {n.dead ? 'Mute' : noteName(sounding(n))}
+                              {mark(n) && !n.dead && <small>{mark(n)}</small>}
                             </button>
                           </React.Fragment>
                         ))
@@ -504,7 +527,7 @@ function App() {
                     </div>
                     {nextShift && (
                       <p className="shift">
-                        Shift to position {nextShift.position} for {noteName(nextShift.midi)}
+                        Shift to position {nextShift.position} for {noteName(sounding(nextShift))}
                       </p>
                     )}
                   </div>
@@ -590,7 +613,7 @@ function App() {
                         ? 'Listening for a single note…'
                         : noteName(Math.round(heard)) +
                           ' · ' +
-                          (active.some((n) => Math.abs(n.midi - heard) < 0.5)
+                          (active.some((n) => !n.dead && Math.abs(sounding(n) + pitchAt(n, now) - heard) < 0.5)
                             ? 'On pitch'
                             : active.length
                               ? 'Check pitch'

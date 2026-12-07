@@ -1,4 +1,5 @@
 import { after, chart, STANDARD } from './music.js';
+import { bendCurve } from './techniques.js';
 import { decodeText } from './text.js';
 import { AUDIO_FILE, selectAudioFiles } from './stems.js';
 
@@ -6,11 +7,76 @@ export const chartAccept = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.tab,.tx
 const baseName = (name) => name.replace(/\.[^.]+$/, '');
 const audioFile = (f) => AUDIO_FILE.test(f.name) || f.type?.startsWith('audio/');
 
+// One string of one bar: its notes (with their column) and the tab symbols
+// around them. 7b9 bends (r7 releases), 5h7 hammers on, 7p5 pulls off, 5/7 and
+// 7\5 slide, a lone / or \ slides in or off, ~ adds vibrato, x is a dead note
+// and <12> a natural harmonic. Bend targets are not new notes.
+function readLane(text, string) {
+  const notes = [];
+  let prev = null,
+    pending = null,
+    lastEnd = -1;
+  const settle = () => {
+    // A slide symbol right after a note, with no note after it, slides off.
+    if (pending && pending.touching && prev && (pending.sym === '/' || pending.sym === '\\'))
+      prev.slide = { type: pending.sym === '/' ? 'up' : 'down' };
+    pending = null;
+  };
+  for (const m of text.matchAll(/<\d+>|\d+|[xX]|[hpbr/\\~]/g)) {
+    const token = m[0],
+      col = m.index,
+      touching = col === lastEnd;
+    lastEnd = col + token.length;
+    if (token === '~') {
+      if (prev) prev.vibrato = 1;
+      continue;
+    }
+    if (/^[hpbr/\\]$/.test(token)) {
+      settle();
+      pending = { sym: token, col, touching: touching && !!prev };
+      continue;
+    }
+    const linked = pending && pending.touching && col === pending.col + 1;
+    if (/^[xX]$/.test(token)) {
+      settle();
+      notes.push((prev = { col, string, fret: 0, dead: true }));
+      continue;
+    }
+    const fret = Number(token.replace(/[<>]/g, ''));
+    if (linked && pending.sym === 'b') {
+      prev.bendTo = fret;
+      pending = null;
+      continue;
+    }
+    if (linked && pending.sym === 'r') {
+      prev.release = true;
+      pending = null;
+      continue;
+    }
+    const note = { col, string, fret };
+    if (token.startsWith('<')) note.harmonic = { type: 'natural' };
+    if (pending) {
+      if (linked && (pending.sym === 'h' || pending.sym === 'p'))
+        note.legato = fret > prev.fret ? 'hammer' : 'pull';
+      else if (linked && (pending.sym === '/' || pending.sym === '\\')) {
+        prev.slide = { type: 'legato', semis: fret - prev.fret };
+        note.legato = 'slide';
+      } else if (!pending.touching && col === pending.col + 1 && (pending.sym === '/' || pending.sym === '\\'))
+        note.slideIn = pending.sym === '/' ? 'below' : 'above';
+      else settle();
+      pending = null;
+    }
+    notes.push((prev = note));
+  }
+  settle();
+  return notes;
+}
+
 export function parseAscii(text, bpm = 90, name = 'Tab study') {
   if (!Number.isFinite(bpm) || bpm < 20 || bpm > 400) throw Error('Choose a tempo between 20 and 400 BPM.');
   const rows = [];
   for (const line of text.replace(/\r/g, '').split('\n')) {
-    const m = /^\s*([A-Ga-g][#b]?)?\s*\|([0-9|\s\-hpbr/\\~xX:.]+)\s*$/.exec(line);
+    const m = /^\s*([A-Ga-g][#b]?)?\s*\|([0-9|\s\-hpbr/\\~xX:.<>]+)\s*$/.exec(line);
     if (m) rows.push({ label: m[1], bars: m[2].trimEnd().replace(/\|+$/, '').split(/\|+/) });
   }
   if (!rows.length || rows.length % 6)
@@ -26,21 +92,14 @@ export function parseAscii(text, bpm = 90, name = 'Tab study') {
       throw Error('Align the bar lines on all six strings.');
     for (let b = 0; b < group[0].bars.length; b++, measure++) {
       const width = Math.max(...group.map((r) => r.bars[b].length), 1);
-      const attacks = [];
-      group.forEach((row, s) => {
-        for (const match of row.bars[b].matchAll(/\d+/g)) {
-          attacks.push({ col: match.index, string: s + 1, fret: Number(match[0]) });
-        }
-      });
+      const attacks = group.flatMap((row, s) => readLane(row.bars[b], s + 1));
       const columns = [...new Set(attacks.map((n) => n.col))].sort((a, b) => a - b);
-      for (const n of attacks) {
-        const next = columns[after(columns, n.col, (x) => x)] ?? width;
-        notes.push({
-          string: n.string,
-          fret: n.fret,
-          start: (measure + n.col / width) * 4 * sec,
-          end: (measure + next / width) * 4 * sec
-        });
+      for (const { col, bendTo, release, ...n } of attacks) {
+        const next = columns[after(columns, col, (x) => x)] ?? width;
+        const start = (measure + col / width) * 4 * sec,
+          end = (measure + next / width) * 4 * sec;
+        if (bendTo > n.fret) n.bend = bendCurve(start, end, bendTo - n.fret, { release });
+        notes.push({ ...n, start, end });
       }
     }
   }

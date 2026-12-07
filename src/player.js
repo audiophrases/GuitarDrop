@@ -1,4 +1,5 @@
 import { after, clamp, frequency } from './music.js';
+import { pitchCurve, sounding, VIBRATO_DEPTH, VIBRATO_RATE, vibratoStart } from './techniques.js';
 
 // The synthesized guide plays the written notes unless a recording is attached,
 // since the recording already carries the song. A track's own choice wins.
@@ -111,14 +112,13 @@ export class Player {
       // Resume sustained notes when the cursor is inside a chord or held note.
       for (let i = this.next - 1; i >= 0; i--) {
         const n = this.track.notes[i];
-        if (n.end > time)
-          this.tone(
-            frequency(n.midi),
-            this.anchor,
-            (Math.min(n.end, this.loop?.b ?? Infinity) - time) / this.speed
-          );
+        if (n.end > time) this.voice(n, time, Math.min(n.end, this.loop?.b ?? Infinity));
       }
     }
+  }
+  // Chart time to audio-clock time.
+  at(t) {
+    return Math.max(this.ctx.currentTime, this.anchor + (t - this.position) / this.speed);
   }
   seek(time) {
     this.resetClock(clamp(time, 0, this.track.duration));
@@ -147,17 +147,12 @@ export class Player {
     }
     const limit = this.loop?.b ?? this.track.duration;
     const horizon = Math.min(now + 0.12 * this.speed, limit);
-    const when = (t) => Math.max(this.ctx.currentTime, this.anchor + (t - this.position) / this.speed);
+    const when = (t) => this.at(t);
     const notes = this.track.notes,
       guide = guideOn(this.track);
     while (this.next < notes.length && notes[this.next].start < horizon) {
       const n = notes[this.next++];
-      if (guide && n.end > now)
-        this.tone(
-          frequency(n.midi),
-          when(n.start),
-          (Math.min(n.end, limit) - Math.max(now, n.start)) / this.speed
-        );
+      if (guide && n.end > now) this.voice(n, Math.max(now, n.start), Math.min(n.end, limit));
     }
     if (this.click) {
       const tempos = this.track.tempos || [{ start: 0, beat: 0, bpm: this.track.bpm }];
@@ -170,7 +165,7 @@ export class Player {
         for (let beat = first; ; beat++) {
           const t = segment.start + (beat - segment.beat) * step;
           if (t >= Math.min(horizon, tempos[i + 1]?.start ?? Infinity)) break;
-          this.tone(beat % 4 === 0 ? 1200 : 850, when(t), 0.035, true);
+          this.click(beat % 4 === 0 ? 1200 : 850, when(t));
         }
       }
     }
@@ -184,25 +179,96 @@ export class Player {
         });
     }
   }
-  tone(hz, when, length, click = false) {
-    if (length <= 0) return;
+  // Keep a scheduled source so pause and seek can stop it.
+  keep(source, ...nodes) {
+    this.sources.add(source);
+    source.onended = () => {
+      this.sources.delete(source);
+      source.disconnect();
+      nodes.forEach((n) => n.disconnect());
+    };
+  }
+  click(hz, when) {
     const ctx = this.ctx;
     const osc = ctx.createOscillator(),
       gain = ctx.createGain();
-    const lengthSec = Math.min(length, click ? 0.04 : 2);
-    osc.type = click ? 'sine' : 'triangle';
+    osc.type = 'sine';
     osc.frequency.value = hz;
     gain.gain.setValueAtTime(0.0001, when);
-    gain.gain.exponentialRampToValueAtTime(click ? 0.09 : 0.16, when + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0001, when + lengthSec + 0.016);
+    gain.gain.exponentialRampToValueAtTime(0.09, when + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.056);
     osc.connect(gain).connect(ctx.destination);
-    this.sources.add(osc);
-    osc.onended = () => {
-      this.sources.delete(osc);
-      osc.disconnect();
-      gain.disconnect();
-    };
+    this.keep(osc, gain);
     osc.start(when);
-    osc.stop(when + lengthSec + 0.019);
+    osc.stop(when + 0.059);
+  }
+  // The guide sound of one note from chart time `from` to `to`, following its
+  // techniques the way the fretboard draws them (see techniques.js).
+  voice(n, from, to) {
+    if (to <= from) return;
+    const ctx = this.ctx;
+    const begin = this.at(from);
+    if (n.dead) return this.thud(begin);
+    const length = Math.min((to - from) / this.speed, n.palmMute ? 0.15 : n.harmonic ? 2.5 : 2);
+    const stop = begin + length;
+    const osc = ctx.createOscillator(),
+      gain = ctx.createGain();
+    osc.type = n.harmonic ? 'sine' : 'triangle';
+    const hz = frequency(sounding(n));
+    const curve = pitchCurve(n, from, from + length * this.speed);
+    if (curve)
+      curve.forEach(([t, semis], i) => {
+        const value = hz * 2 ** (semis / 12);
+        if (i) osc.frequency.linearRampToValueAtTime(value, this.at(t));
+        else osc.frequency.setValueAtTime(value, begin);
+      });
+    else osc.frequency.value = hz;
+    if (n.vibrato) {
+      // Pitch swings between the note and its depth, like a repeated small bend.
+      const on = this.at(Math.max(from, vibratoStart(n))),
+        cents = VIBRATO_DEPTH[n.vibrato] * 50;
+      if (on < stop) {
+        const lfo = ctx.createOscillator(),
+          swing = ctx.createGain();
+        lfo.frequency.value = VIBRATO_RATE * this.speed;
+        for (const param of [swing.gain, osc.detune]) {
+          param.setValueAtTime(0, on);
+          param.linearRampToValueAtTime(cents, on + 0.12 / this.speed);
+        }
+        lfo.connect(swing).connect(osc.detune);
+        this.keep(lfo, swing);
+        lfo.start(on);
+        lfo.stop(stop + 0.02);
+      }
+    }
+    // Hammer-ons, pull-offs, legato slides and taps are not picked: softer onset.
+    const soft = n.legato || n.tap;
+    gain.gain.setValueAtTime(0.0001, begin);
+    gain.gain.exponentialRampToValueAtTime(soft ? 0.1 : n.harmonic ? 0.13 : 0.16, begin + (soft ? 0.012 : 0.004));
+    gain.gain.exponentialRampToValueAtTime(0.0001, stop + 0.016);
+    osc.connect(gain).connect(ctx.destination);
+    this.keep(osc, gain);
+    osc.start(begin);
+    osc.stop(stop + 0.019);
+  }
+  // A dead note: a short muted scrape instead of a pitch.
+  thud(when) {
+    const ctx = this.ctx;
+    if (!this.noise) {
+      this.noise = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.05), ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
+    }
+    const src = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain();
+    src.buffer = this.noise;
+    filter.type = 'bandpass';
+    filter.frequency.value = 1400;
+    filter.Q.value = 0.8;
+    gain.gain.value = 0.35;
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    this.keep(src, filter, gain);
+    src.start(when);
   }
 }

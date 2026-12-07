@@ -1,3 +1,5 @@
+import { naturalHarmonic, techniques } from './techniques.js';
+
 export const STANDARD = [64, 59, 55, 50, 45, 40]; // String 1 (high E) first.
 export const FINGERS = ['Open', 'Index', 'Middle', 'Ring', 'Pinky'];
 export const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
@@ -76,7 +78,11 @@ export function arrange(raw, tuning = STANDARD, initialPosition = 1) {
     for (const n of group) {
       busyUntil[n.string] = n.end;
       const finger = n.fret ? n.finger || clamp(n.fret - position + 1, 1, 4) : 0;
+      const kept = techniques(n);
+      if (kept.harmonic && kept.harmonic.midi === undefined)
+        kept.harmonic = { ...kept.harmonic, midi: naturalHarmonic(tuning[n.string - 1], n.fret) };
       arranged.push({
+        ...kept,
         id: arranged.length,
         start: n.start,
         end: n.end,
