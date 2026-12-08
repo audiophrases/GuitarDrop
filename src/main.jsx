@@ -35,7 +35,7 @@ import { deleteTrack, savedTracks, saveTrack, updateTrack } from './storage.js';
 import { switchPart } from './imports.js';
 import { markRemoved } from './library.js';
 import { ManageDialog } from './manage.jsx';
-import { automaticMix, mixLabels, selectedBacking } from './stems.js';
+import { automaticMix, MIX_ORDER, mixLabels, selectedBacking } from './stems.js';
 import { FolderControls, useFolderLibrary } from './folderLibrary.jsx';
 import { yin } from './yin.js';
 import { Fretboard, Hand, Tablature } from './diagrams.jsx';
@@ -45,6 +45,16 @@ import './style.css';
 const speeds = [0.5, 0.75, 1, 1.25, 1.5];
 // Built-in studies ship with the app; only imported songs can be managed.
 const isStudy = (t) => studies.some((s) => s.id === t.id);
+const MIX_NAMES = { ...mixLabels, custom: 'Attached', none: 'Off' };
+const MIX_HINTS = {
+  audio: 'The full song, guitar included',
+  noGuitar: 'The song without its guitar, for you to play the part',
+  guitar: 'Only the guitar, to hear the part clearly',
+  karaoke: 'The instrumental, without vocals',
+  vocals: 'Only the vocals',
+  custom: 'Your attached recording',
+  none: 'No recording. The synthesized guide plays the notes'
+};
 const speedText = (n) => Number(n.toFixed(2)) + '×';
 function Artwork({ track }) {
   return (
@@ -102,6 +112,14 @@ function App() {
     [filter, setFilter] = useState('All tracks'),
     [managing, setManaging] = useState(null);
   const managed = managing && tracks.find((t) => t.id === managing);
+  // The recordings to play along with, Original first, and the one playing now.
+  const mixChoices = track.recordings ? [...MIX_ORDER.filter((r) => track.recordings[r]), 'none'] : [];
+  const heardMix =
+    track.mix === 'none'
+      ? 'none'
+      : track.recordings?.[track.mix]
+        ? track.mix
+        : (track.recordings && automaticMix(track.recordings)) || 'none';
   const index = useMemo(() => makeIndex(track.notes), [track.notes]);
   const { active, upcoming } = atTime(index, now, ahead);
   const focus = active.find((n) => n.id === chosenId) || active[0];
@@ -259,9 +277,15 @@ function App() {
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)
+        /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)
       )
         return;
+      // R also works right after clicking a recording button.
+      if ((e.key === 'r' || e.key === 'R') && mixChoices.length > 1) {
+        e.preventDefault();
+        chooseMix(mixChoices[(mixChoices.indexOf(heardMix) + 1) % mixChoices.length]);
+      }
+      if (e.target.tagName === 'BUTTON') return;
       if (e.code === 'Space') {
         e.preventDefault();
         playPause();
@@ -315,6 +339,20 @@ function App() {
         return { ...base, ...patch };
       });
       installTrack(saved);
+    }
+  }
+  // Swap the recording at once, keeping the playback position, and remember
+  // the choice for this song in its saved record.
+  async function chooseMix(mix) {
+    if (!track.recordings) return;
+    const t = { ...track, mix, backing: selectedBacking(track.recordings, mix) };
+    installTrack(t);
+    try {
+      const saved = await updateTrack(t.id, (current) => current && { ...current, mix });
+      // A folder scan may have saved the song with the old choice meanwhile.
+      if (saved && player.track.id === t.id && player.track.mix !== mix) installTrack(saved);
+    } catch (e) {
+      setError('This recording choice was not saved. ' + e.message);
     }
   }
   // Delete a library entry. A deleted folder song stays out of the folder
@@ -498,6 +536,26 @@ function App() {
                         <SlidersHorizontal size={19} />
                       </button>
                     </div>
+                    {mixChoices.length > 1 && (
+                      <div className="mix-switch">
+                        <span>
+                          <Headphones size={14} /> Play along with
+                        </span>
+                        <div className="seg" role="group" aria-label="Recording">
+                          {mixChoices.map((role) => (
+                            <button
+                              key={role}
+                              aria-pressed={heardMix === role}
+                              className={heardMix === role ? 'selected' : ''}
+                              title={MIX_HINTS[role]}
+                              onClick={() => chooseMix(role)}
+                            >
+                              {MIX_NAMES[role]}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <Tablature {...{ track, index, time: now, seek }} />
@@ -517,6 +575,11 @@ function App() {
                     <kbd>←</kbd>
                     <kbd>→</kbd> Step through notes
                   </span>
+                  {mixChoices.length > 1 && (
+                    <span>
+                      <kbd>R</kbd> Next recording
+                    </span>
+                  )}
                 </div>
               </div>
               <aside>

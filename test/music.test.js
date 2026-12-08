@@ -4,6 +4,7 @@ import { aheadOpacity, aheadSteps, arrange, atTime, makeIndex } from '../src/mus
 import { parseAscii, partFields, readImport, switchPart, ultraStar } from '../src/imports.js';
 import { yin } from '../src/yin.js';
 import { guideOn, Player } from '../src/player.js';
+import { automaticMix, selectedBacking } from '../src/stems.js';
 import { studies } from '../src/studies.js';
 import { pairedJobs } from '../server/songhaven.js';
 import { readScore } from '../src/score.js';
@@ -35,7 +36,8 @@ test('Songhaven pair keeps the GAP, relative breaks, pitches and Karaoke Studio 
     file('sample (Karaoke).wav'),
     file('sample (Vocals).wav')
   ]);
-  assert.equal(selected.backing.name, 'sample (Karaoke).wav');
+  assert.equal(selected.recordings.karaoke.name, 'sample (Karaoke).wav');
+  assert.equal(selected.backing.name, 'sample.wav');
   const chart = selected.parts[0].build();
   assert.deepEqual(
     chart.notes.map((n) => [n.midi, n.start, n.end]),
@@ -166,14 +168,72 @@ test('Songhaven pairing preserves explicit choices and opt-outs', () => {
   assert.equal(pairedJobs([c], [{ ...j, archived: true }]).size, 0);
   assert.equal(pairedJobs([c], [{ ...j, title: 'Other', chartId: 'a' }]).size, 1);
 });
-test('guitar practice prefers the no-guitar mix and can audition the isolated stem alone', async () => {
+test('a song plays its original by default, then the no-guitar mix, and can audition the isolated stem alone', async () => {
   const file = name => new File([''], name, { type: 'audio/wav' });
   const score = new File(['e|-0-|\nB|---|\nG|---|\nD|---|\nA|---|\nE|---|'], 'Study.tab');
   const guitar = file('Study (Guitar).wav');
   const backing = file('Study (No Guitar).wav');
-  const files = [score, guitar, file('Study (Karaoke).mp3'), file('Study.mp3'), backing];
-  assert.equal((await readImport(files)).backing, backing);
+  const original = file('Study.mp3');
+  const stems = [score, guitar, file('Study (Karaoke).mp3'), backing];
+  assert.equal((await readImport([...stems, original])).backing, original);
+  assert.equal((await readImport(stems)).backing, backing);
   assert.equal((await readImport([score, guitar])).backing, guitar);
+  // A chosen recording is kept per song, and "none" plays only the guide.
+  const recordings = { audio: original, noGuitar: backing };
+  assert.equal(selectedBacking(recordings, 'noGuitar'), backing);
+  assert.equal(selectedBacking(recordings, 'none'), null);
+  assert.equal(automaticMix({ custom: original }), 'custom');
+});
+
+test('swapping recordings mid-song keeps the old one playing until the new one starts', async () => {
+  const made = [];
+  class FakeAudio extends EventTarget {
+    constructor(src) {
+      super();
+      this.src = src;
+      this.paused = true;
+      this.currentTime = 0;
+      this.duration = 100;
+      made.push(this);
+    }
+    async play() { this.paused = false; }
+    pause() { this.paused = true; }
+    removeAttribute() { this.src = null; }
+    load() {}
+  }
+  const saved = { Audio: globalThis.Audio, url: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  globalThis.Audio = FakeAudio;
+  URL.createObjectURL = (file) => 'blob:' + file.name;
+  URL.revokeObjectURL = () => {};
+  const player = new Player({ ...studies[0], backing: new File([''], 'original.mp3') });
+  try {
+    player.ctx = { currentTime: 0, state: 'running', resume: async () => {} };
+    player.voice = () => {};
+    await player.play();
+    const [original] = made;
+    assert.equal(original.paused, false);
+    player.setBacking(new File([''], 'no-guitar.mp3'), 0);
+    assert.equal(original.paused, false, 'the original still sounds while the new file loads');
+    // The player's next tick starts the new recording.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const next = made[1];
+    assert.equal(next.paused, false);
+    assert.equal(original.paused, false);
+    next.dispatchEvent(new Event('playing'));
+    assert.equal(original.paused, true);
+    assert.equal(original.src, null);
+    // Pausing during a handover stops both.
+    player.setBacking(new File([''], 'guitar.mp3'), 0);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    player.pause();
+    assert.equal(next.paused, true);
+    assert.equal(made[2].paused, true);
+  } finally {
+    player.pause();
+    globalThis.Audio = saved.Audio;
+    URL.createObjectURL = saved.url;
+    URL.revokeObjectURL = saved.revoke;
+  }
 });
 test('the microphone detector resolves low E and rejects silence', () => {
   const samples = Float32Array.from(

@@ -83,7 +83,7 @@ test('tab first, SongHaven audio and lyrics later, then both guitar mixes update
   assert.equal(mixed.notes[0].finger, 4);
   assert.equal(mixed.offset, 0.27);
   assert.deepEqual(Object.keys(mixed.recordings).sort(), ['audio', 'guitar', 'noGuitar']);
-  assert.equal(await mixed.backing.text(), 'No Guitar');
+  assert.equal(await mixed.backing.text(), 'original');
   assert.equal(f.tracks.size, 1);
   const count = f.reads.length;
   assert.equal((await f.scan()).changed.length, 0);
@@ -131,7 +131,7 @@ test('local companion grouping follows references and keeps unrelated subfolders
   await f.scan();
   const song = (await f.scan()).changed[0];
   assert.equal(await song.recordings.audio.text(), 'referenced');
-  assert.equal(await song.backing.text(), 'backing');
+  assert.equal(await song.backing.text(), 'referenced');
   assert.equal(song.lyrics.text, karaoke);
   assert.equal(Object.keys(song.recordings).length, 5);
 });

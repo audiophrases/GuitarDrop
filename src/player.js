@@ -30,13 +30,11 @@ export class Player {
     return clamp(this.position + (this.ctx.currentTime - this.anchor) * this.speed, 0, this.track.duration);
   }
   setBacking(file, offset) {
-    if (this.audio) {
-      this.audio.pause();
-      this.audio.removeAttribute('src');
-      this.audio.load();
-      URL.revokeObjectURL(this.url);
-    }
+    this.retire();
+    const old = this.audio,
+      oldUrl = this.url;
     this.audio = null;
+    this.url = null;
     this.offset = offset;
     if (file) {
       this.url = URL.createObjectURL(file);
@@ -48,6 +46,40 @@ export class Player {
       };
       this.audio = el;
     }
+    if (!old) return;
+    const leaving = {
+      drop: () => {
+        if (this.leaving !== leaving) return;
+        this.leaving = null;
+        clearTimeout(leaving.timer);
+        old.pause();
+        old.removeAttribute('src');
+        old.load();
+        URL.revokeObjectURL(oldUrl);
+      }
+    };
+    this.leaving = leaving;
+    // Swapping recordings mid-song keeps the old one sounding until the new
+    // one starts, so there is no gap while it loads.
+    if (this.audio && (this.playing || this.starting) && !old.paused) {
+      const next = this.audio;
+      // The new recording starts a little late. Once it runs, line it up with
+      // the song, then let the old one go.
+      const settle = () => {
+        const target = this.time + this.offset;
+        if (this.audio === next && this.playing && Math.abs(next.currentTime - target) > 0.03 && target < next.duration) {
+          next.addEventListener('seeked', leaving.drop, { once: true });
+          next.currentTime = target;
+        } else leaving.drop();
+      };
+      next.addEventListener('playing', settle, { once: true });
+      next.addEventListener('error', leaving.drop, { once: true });
+      leaving.timer = setTimeout(leaving.drop, 2000);
+    } else leaving.drop();
+  }
+  // Stop a recording that is still handing over to its replacement.
+  retire() {
+    this.leaving?.drop();
   }
   async syncAudio(force = false) {
     const el = this.audio;
@@ -91,6 +123,7 @@ export class Player {
     this.playing = this.starting = false;
     this.token++;
     clearInterval(this.timer);
+    this.retire();
     this.audio?.pause();
     this.silence();
   }

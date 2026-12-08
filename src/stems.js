@@ -51,8 +51,11 @@ export const mixLabels = {
   noGuitar: 'No Guitar', audio: 'Original', guitar: 'Guitar Only',
   karaoke: 'Karaoke', vocals: 'Vocals', custom: 'Attached recording'
 };
+// Automatic plays the original song first. Choosing a recording in the player
+// saves that choice with the song.
+export const MIX_ORDER = ['audio', 'noGuitar', 'guitar', 'karaoke', 'vocals', 'custom'];
 export function automaticMix(recordings) {
-  return ['noGuitar', 'karaoke', 'audio', 'guitar', 'vocals'].find(role => recordings[role]);
+  return ['audio', 'noGuitar', 'karaoke', 'guitar', 'vocals', 'custom'].find(role => recordings[role]);
 }
 export function selectedBacking(recordings = {}, mix = 'auto') {
   return recordings[mix === 'auto' ? automaticMix(recordings) : mix] || null;

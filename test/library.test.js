@@ -44,7 +44,7 @@ test('recordings: roles come from file names, removals and additions apply toget
   const edited = editRecordings(track, [{ file: noGuitar, role: 'noGuitar' }], ['guitar']);
   assert.deepEqual(edited.recordings, { audio, noGuitar });
   assert.equal(edited.mix, 'auto');
-  assert.equal(edited.backing, noGuitar);
+  assert.equal(edited.backing, audio, 'Automatic plays the original');
   // A kept mix stays, and an older track with only a backing file keeps it as Attached recording.
   assert.equal(editRecordings({ recordings: { audio }, mix: 'audio' }, [{ file: guitar, role: 'guitar' }]).mix, 'audio');
   assert.deepEqual(editRecordings({ backing: audio }, [{ file: guitar, role: 'guitar' }]).recordings, { custom: audio, guitar });
