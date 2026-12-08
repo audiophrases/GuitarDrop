@@ -9,16 +9,16 @@ async function request(path) {
   if (!res.ok) throw Error((await res.json().catch(() => ({}))).error || 'Open GuitarDrop with its local launcher.');
   return res;
 }
-export async function folderCatalog() {
-  const response = await request(api);
-  if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Folder watching needs the local GuitarDrop launcher.');
+export async function folderCatalog(folderOnly = false) {
+  const response = await request(folderOnly ? api + '/folder' : api);
+  if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Open the local GuitarDrop launcher to browse your songs folder, or choose a folder or files below.');
   return response.json();
 }
-export async function loadAsset(asset) {
-  const blob = await (await request(api + '/' + asset.id)).blob();
+export async function loadAsset(asset, folderOnly = false) {
+  const blob = await (await request(api + (folderOnly ? '/folder/' : '/') + asset.id)).blob();
   return new File([blob], asset.name, { type: blob.type });
 }
-function identity(score, name) {
+export function folderIdentity(score, name) {
   const filename = name.replace(/\.[^.]+$/, '');
   const split = /^(.+?)\s+-\s+(.+)$/.exec(filename);
   const artist = score.artist?.trim() || split?.[1] || '';
@@ -76,7 +76,7 @@ export class FolderImporter {
             parsed = await this.read([await this.load(tab.score)]);
             this.scores.set(tab.score.id, parsed);
           }
-          who = identity(parsed, name);
+          who = folderIdentity(parsed, name);
           part = parsed.parts.length === 1 ? 0 : parsed.parts.findIndex(p => p.name === source?.partName);
           if (choice.scoreId === tab.score.id && Number.isInteger(choice.part)) part = choice.part;
           if (!parsed.parts[part]) {
@@ -88,15 +88,16 @@ export class FolderImporter {
         const matches = recordingMatches(who, catalog.songs);
         const savedJob = sameSong ? source.jobId : null;
         let jobId = choice.jobId || savedJob;
+        const hasLocalRecording = Object.keys(tab.files).some(role => role !== 'lyrics');
         if (!jobId && matches.length === 1 && who.artist) jobId = matches[0].id;
-        if (!jobId && catalog.songs.length) {
+        if (!jobId && !hasLocalRecording && catalog.songs.length) {
           row.songs = matches.length ? matches : catalog.songs;
           row.optional = !matches.length;
         }
         if (row.parts || row.songs) pending.push(row);
         if (row.parts || (row.songs && !row.optional)) continue;
         const job = catalog.songs.find(s => s.id === jobId);
-        const files = { ...tab.files, ...job?.files };
+        const files = { ...job?.files, ...tab.files };
         if (Object.values(files).some(f => !previous.has(f.id))) continue;
         let arrangement;
         if (parsed) {
@@ -114,7 +115,7 @@ export class FolderImporter {
         const switched = source && (!sameSong || (savedJob && savedJob !== jobId));
         const stamps = switched ? {} : { ...source?.stamps };
         const added = {};
-        let lyrics;
+        let lyrics = parsed?.lyrics ?? undefined;
         for (const [role, file] of Object.entries(files)) {
           if (stamps[role] === file.id) continue;
           const bytes = await this.load(file);
@@ -132,7 +133,8 @@ export class FolderImporter {
           const recordings = { ...(switched ? {} : current?.recordings), ...added };
           const mix = current?.mix || 'auto';
           const score = current?.folder?.scoreId === folder.scoreId ? null : arrangement;
-          return { ...current, ...score, id, art: 'import', title: who.title, artist: who.artist || job?.artist || 'Imported track',
+          const title = sameSong && current.title !== source.identity.title ? current.title : who.title;
+          return { ...current, ...score, id, art: 'import', title, artist: who.artist || job?.artist || 'Imported track',
             recordings, mix, backing: selectedBacking(recordings, mix), lyrics: lyrics ?? (switched ? null : current?.lyrics),
             folder };
         });

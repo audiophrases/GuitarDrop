@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Upload, FileMusic, Music2, Headphones } from 'lucide-react';
-import { readImport, chartAccept } from './imports.js';
+import { X, FileMusic, Music2 } from 'lucide-react';
+import { readImport } from './imports.js';
 import { FINGERS, noteName, stringChoices } from './music.js';
 import { SonghavenPicker } from './songhaven.jsx';
+import { SongFolderPicker } from './songFolderPicker.jsx';
+import { folderIdentity } from './folderImport.js';
+import { automaticMix, mixLabels, selectedBacking } from './stems.js';
 
 export function Dialog({ title, children, close }) {
   const ref = useRef(null);
@@ -35,28 +38,30 @@ export function Dialog({ title, children, close }) {
   );
 }
 export const audioAccept = 'audio/*,.wav,.mp3,.flac,.ogg,.m4a,.webm,.aac,.opus,.mp4';
-export function ImportDialog({ close, save, initialJob }) {
+export function ImportDialog({ close, save, initialJob, tracks, openTrack }) {
   const [parsed, setParsed] = useState(null),
     [part, setPart] = useState(0),
     [title, setTitle] = useState(''),
     [bpm, setBpm] = useState(90);
-  const [backing, setBacking] = useState(null),
+  const [mix, setMix] = useState('auto'),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState(initialJob ? 'songhaven' : 'file'),
-    [paste, setPaste] = useState(''),
-    [drag, setDrag] = useState(false);
-  const file = useRef(null);
-  async function read(files, songhavenTrack) {
-    if (!files.length || busy) return;
+  const [mode, setMode] = useState(initialJob ? 'songhaven' : 'folder'),
+    [paste, setPaste] = useState('');
+  async function read(source, { artist, row, fromDefault } = {}) {
+    if (busy) return;
     setError('');
     setBusy(true);
     try {
-      const result = await readImport([...files]);
-      setParsed({ ...result, artist: result.artist || songhavenTrack?.artist });
+      const files = typeof source === 'function' ? await source() : source;
+      const result = await readImport(files);
+      const identity = row ? folderIdentity(result, row.score.name) :
+        { title: result.title, artist: result.artist || artist };
+      setParsed({ ...result, ...identity, sourceRow: fromDefault ? row : null });
       setPart(0);
-      setBacking(result.backing);
-      setTitle(result.title);
+      setMix('auto');
+      setBpm(90);
+      setTitle(identity.title);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -70,16 +75,21 @@ export function ImportDialog({ close, save, initialJob }) {
     setError('');
     try {
       const track = parsed.parts[part].build(Number(bpm));
+      const row = parsed.sourceRow;
+      const folder = row && { tabId: row.id, name: row.score.name, scoreId: row.score.id,
+        identity: { title: parsed.title, artist: parsed.artist }, part, partName: parsed.parts[part].name,
+        jobId: null, stamps: Object.fromEntries(Object.entries(row.files).map(([role, file]) => [role, file.id])) };
       await save({
         ...track,
-        id: crypto.randomUUID(),
+        id: folder ? 'folder-' + row.id : crypto.randomUUID(),
         title: title.trim() || parsed.title,
         artist: track.artist || parsed.artist || 'Imported track',
         art: 'import',
-        recordings: backing && backing !== parsed.backing ? { ...parsed.recordings, custom: backing } : parsed.recordings,
-        mix: backing !== parsed.backing ? 'custom' : 'auto',
+        recordings: parsed.recordings,
+        mix,
         lyrics: parsed.lyrics,
-        backing
+        backing: selectedBacking(parsed.recordings, mix),
+        ...(folder && { folder })
       });
       close();
     } catch (e) {
@@ -90,68 +100,19 @@ export function ImportDialog({ close, save, initialJob }) {
   }
   return (
     <Dialog
-      title="Import a track"
+      title="Import a song"
       close={() => {
         if (!busy) close();
       }}
     >
+      {mode === 'folder' && <div hidden={!!parsed}>
+        <SongFolderPicker read={read} busy={busy} audioAccept={audioAccept} tracks={tracks} openTrack={track => { openTrack(track); close(); }} />
+      </div>}
       {!parsed ? (
         <>
-          <div className="seg">
-            {[
-              ['file', 'Choose files'],
-              ['paste', 'Paste tab'],
-              ['songhaven', 'Songhaven']
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                className={mode === value ? 'selected' : ''}
-                onClick={() => {
-                  setMode(value);
-                  setError('');
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {mode === 'file' ? (
-            <>
-              <input
-                hidden
-                ref={file}
-                type="file"
-                multiple
-                accept={chartAccept + ',' + audioAccept + ',.lrc,.srt,.vtt'}
-                aria-label="Chart and optional audio files"
-                onChange={(e) => read(e.target.files)}
-              />
-              <button
-                disabled={busy}
-                className={'drop-zone ' + (drag ? 'drag' : '')}
-                onClick={() => file.current.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDrag(true);
-                }}
-                onDragLeave={() => setDrag(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDrag(false);
-                  read(e.dataTransfer.files);
-                }}
-              >
-                <Upload size={27} />
-                <strong>{busy ? 'Reading score…' : 'Choose a chart or drop files here'}</strong>
-                <span>Guitar Pro, MusicXML, ASCII tab or UltraStar TXT</span>
-              </button>
-              <p className="hint">
-                <Headphones size={17} /> Include the original, guitar mixes and lyrics in the same selection.
-              </p>
-            </>
-          ) : mode === 'songhaven' ? (
+          {mode === 'songhaven' ? (
             <SonghavenPicker choose={read} initialJob={initialJob} />
-          ) : (
+          ) : mode === 'paste' && (
             <>
               <label className="field">
                 Six-line ASCII tab
@@ -171,6 +132,10 @@ export function ImportDialog({ close, save, initialJob }) {
               </button>
             </>
           )}
+          <div className="import-sources">
+            {(mode === 'folder' ? [['paste', 'Paste tab'], ['songhaven', 'SongHaven library']] : [['folder', 'Back to songs folder']]).map(([value, label]) =>
+              <button key={value} className="text-btn" disabled={busy} onClick={() => { setMode(value); setError(''); }}>{label}</button>)}
+          </div>
         </>
       ) : (
         <form onSubmit={submit}>
@@ -212,16 +177,26 @@ export function ImportDialog({ close, save, initialJob }) {
               <p className="muted">Each bar spans four beats. Spacing sets the approximate rhythm.</p>
             </>
           )}
+          {Object.keys(parsed.recordings).length > 0 && <label className="field">
+            Practice mix
+            <select value={mix} onChange={e => setMix(e.target.value)}>
+              <option value="auto">Automatic ({mixLabels[automaticMix(parsed.recordings)] || 'Guitar guide'})</option>
+              {Object.entries(mixLabels).filter(([role]) => parsed.recordings[role]).map(([role, label]) =>
+                <option key={role} value={role}>{label}</option>)}
+            </select>
+          </label>}
           <label className="field">
-            Backing track <span className="subtle">Optional</span>
             <span className="file-pick">
               <Music2 size={16} />
-              {backing?.name || 'Choose audio'}
+              {parsed.recordings.custom?.name || 'Attach recording'}
               <input
                 type="file"
                 aria-label="Import backing track"
                 accept={audioAccept}
-                onChange={(e) => setBacking(e.target.files[0] || backing)}
+                onChange={e => {
+                  const custom = e.target.files[0];
+                  if (custom) { setParsed({ ...parsed, recordings: { ...parsed.recordings, custom } }); setMix('custom'); }
+                }}
               />
             </span>
           </label>
@@ -238,7 +213,7 @@ export function ImportDialog({ close, save, initialJob }) {
               setError('');
             }}
           >
-            Back to source
+            Back to songs
           </button>
         </form>
       )}

@@ -968,29 +968,54 @@ dialog::backdrop {
 dialog .seg {
   margin-bottom: 13px;
 }
-.drop-zone {
+.picker-actions, .import-sources, .folder-path, .song-search {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  padding: 28px 12px;
-  border: 1.5px dashed #9fae97;
-  border-radius: 10px;
-  background: #eff2e7;
 }
-.drop-zone svg {
+.folder-path {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.folder-path svg, .song-picker .source-list svg {
+  flex-shrink: 0;
   color: #677e62;
 }
-.drop-zone span,
+.picker-actions {
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.import-sources {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 12px;
+  gap: 16px;
+}
+.song-search {
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+.song-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 9px 0;
+}
+.song-picker.drag {
+  outline: 2px dashed #677e62;
+  outline-offset: 4px;
+}
+.song-picker .source-list button:hover {
+  background: #eff2e7;
+}
 .subtle,
 .muted,
 .hint {
   font-size: 12px;
   color: var(--muted);
-}
-.drop-zone.drag {
-  background: #e3ebd9;
 }
 .guide-note {
   margin: -6px 0 4px;

@@ -9,6 +9,7 @@ import { localLibrary } from '../server/songhaven.js';
 import { FolderImporter } from '../src/folderImport.js';
 import { readImport } from '../src/imports.js';
 import { readLyrics } from '../src/lyrics.js';
+import { songsFromSelection } from '../src/songFiles.js';
 
 const karaoke = '#TITLE:Song (Live)\n#ARTIST:Band\n#BPM:120\n#GAP:500\n#MP3:take.mp3\n: 0 4 2 Hello\nE';
 function guitarPro() {
@@ -141,6 +142,46 @@ test('manual tab bundle retains all recordings and timed lyric formats', async (
     assert.equal(lines[0].start, 1);
     assert.equal(lines[0].text, 'Hello');
   }
+});
+
+test('a songs folder works independently of the SongHaven database and imports standalone melodies', async t => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.tabs, 'Band - Song.txt'), karaoke);
+  await writeFile(path.join(f.tabs, 'take.mp3'), 'referenced');
+  await writeFile(path.join(f.tabs, 'Notes.txt'), 'Set list for rehearsal');
+  const { tabs, warnings } = await (await f.get('/watch/folder')).json();
+  assert.deepEqual(warnings, []);
+  assert.equal(tabs.length, 1);
+  assert.equal(tabs[0].kind, 'Vocal melody');
+  assert.equal(tabs[0].files.audio.name, 'take.mp3');
+  assert.equal(await (await f.get('/watch/folder/' + tabs[0].files.audio.id)).text(), 'referenced');
+  await f.scan();
+  const imported = (await f.scan()).changed[0];
+  assert.equal(await imported.backing.text(), 'referenced');
+  assert.equal(imported.lyrics.lines[0].text, 'Hello');
+});
+
+test('the browser folder picker pairs the score, original and guitar mixes within each subfolder', async () => {
+  const files = [];
+  const add = (dir, name, contents = name) => {
+    const file = new File([contents], name);
+    Object.defineProperty(file, 'webkitRelativePath', { value: 'Songs/' + dir + '/' + name });
+    files.push(file);
+  };
+  const title = 'Paco de Lucía - Entre Dos Aguas';
+  for (const ext of ['.gp', '.m4a', ' (Guitar).mp3', ' (No Guitar).mp3']) add('Originals', title + ext);
+  add('Live', title + '.gp');
+  add('Live', title + '.txt', karaoke);
+  add('Live', 'take.mp3');
+  add('Live', 'Unrelated.mp3');
+  const [studio, live] = await songsFromSelection(files);
+  assert.notEqual(studio.id, live.id);
+  assert.equal(studio.directory, 'Originals');
+  assert.deepEqual(Object.keys(studio.files).sort(), ['audio', 'guitar', 'noGuitar']);
+  assert.equal(studio.files.audio.name, title + '.m4a');
+  assert.equal(live.directory, 'Live');
+  assert.deepEqual(Object.keys(live.files).sort(), ['audio', 'lyrics']);
+  assert.equal(live.files.audio.name, 'take.mp3');
 });
 
 test('multi-part scores wait for one choice and reuse the part by name on revision', async () => {

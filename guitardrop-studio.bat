@@ -1,13 +1,14 @@
 @echo off
 rem GuitarDrop Studio: Singing's Karaoke Studio, preset to isolate the guitar.
-rem It watches the folder you choose (Songhaven's downloads) and saves
+rem It watches the songs folder you choose and saves
 rem "Song (Guitar).mp3" and "Song (No Guitar).mp3" next to each song.
 rem It remembers its own folder, so it never makes karaoke versions on start.
 rem Close this window to stop the server.
 
 setlocal
 for %%I in ("%~dp0..\singing") do set "SINGING=%%~fI"
-for %%I in ("%~dp0..\songhaven\downloads") do set "SONGHAVEN=%%~fI"
+set "SONGHAVEN=D:\SongHaven - SONGS"
+if defined GUITARDROP_TABS_DIR set "SONGHAVEN=%GUITARDROP_TABS_DIR%"
 if not exist "%SINGING%\lab\karaoke.html" goto missing
 cd /d "%SINGING%"
 set "PORT=8080"

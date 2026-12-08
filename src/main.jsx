@@ -281,7 +281,9 @@ function App() {
   }
   async function persist(t, isNew = false) {
     if (isNew) {
-      await saveTrack(t);
+      // The folder watcher may have saved this song while its import dialog was open.
+      if (t.folder) t = await updateTrack(t.id, current => current || t);
+      else await saveTrack(t);
       installTrack(t);
       select(t);
     } else {
@@ -346,7 +348,7 @@ function App() {
             </button>
           </nav>
           <button className="import-btn" onClick={() => open('import')}>
-            <Upload size={16} /> Import tab
+            <Upload size={16} /> Import song
           </button>
         </div>
       </header>
@@ -708,13 +710,14 @@ function App() {
             </div>
             {!visibleTracks.length && (
               <p className="empty">
-                {search ? 'No matching tracks.' : 'Import a tab to start your library.'}
+                {search ? 'No matching tracks.' : 'Import a song to start your library.'}
               </p>
             )}
           </section>
         )}
       </main>
       {(dialog === 'import' || dialog === 'songhaven') && <ImportDialog
+        tracks={tracks} openTrack={select}
         initialJob={dialog === 'songhaven' ? new URLSearchParams(location.search).get('songhaven') : null}
         close={() => {
           if (dialog === 'songhaven') {

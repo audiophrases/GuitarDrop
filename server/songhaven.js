@@ -58,6 +58,8 @@ async function route(req, res, libraryRoot, watched) {
   if (req.method !== 'GET' || req.headers['x-guitardrop'] !== 'library')
     return json(res, 403, { error: 'Open the Songhaven picker in GuitarDrop.' });
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/watch/folder' || url.pathname.startsWith('/watch/folder/'))
+    return watched(url.pathname, [], false, res, json);
   let library;
   try {
     library = JSON.parse(await readFile(path.join(libraryRoot, 'data', 'library.json'), 'utf8'));

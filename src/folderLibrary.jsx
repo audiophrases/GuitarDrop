@@ -31,7 +31,7 @@ export function useFolderLibrary(ready, tracks, onTrack) {
         }, () => active);
         if (active) setStatus({ folder: catalog.folder, pending: result.pending, errors: [...catalog.warnings, ...result.errors],
           message: result.changed.length ? `Updated ${result.changed.length} library ${result.changed.length === 1 ? 'entry' : 'entries'}.` :
-            `Watching for tabs and mixes every 5 seconds. ${catalog.tabs.length} tab file${catalog.tabs.length === 1 ? '' : 's'} found.` });
+            `Checking for new charts and mixes every 5 seconds. ${catalog.tabs.length} chart${catalog.tabs.length === 1 ? '' : 's'} found.` });
       } catch (error) {
         if (active) setStatus(s => ({ ...s, errors: [error.message] }));
       } finally {
@@ -82,8 +82,8 @@ function Pairing({ row, choose, busy }) {
 export function FolderControls({ watcher }) {
   const { enabled, toggle, status, busy, rescan, choose } = watcher;
   return <section className="card folder-controls">
-    <div className="card-title"><h2><FolderOpen size={18} /> Songs from Downloads</h2>
-      <button className="light-btn" onClick={toggle}>{enabled ? 'Pause watching' : 'Watch Downloads'}</button>
+    <div className="card-title"><h2><FolderOpen size={18} /> Automatic folder import</h2>
+      <button className="light-btn" onClick={toggle}>{enabled ? 'Pause watching' : 'Watch songs folder'}</button>
     </div>
     {enabled ? <>
       {status.folder && <small>{status.folder}</small>}
@@ -91,6 +91,6 @@ export function FolderControls({ watcher }) {
       {status.errors.map((error, i) => <p className="error" key={i}>{error}</p>)}
       {status.pending.map(row => <Pairing key={row.id + (row.scoreId || '')} row={row} busy={busy} choose={choose} />)}
       <button className="text-btn" disabled={busy} onClick={rescan}>Scan now</button>
-    </> : <p>Import downloaded tabs and their SongHaven recordings, guitar mixes and lyrics while GuitarDrop is open.</p>}
+    </> : <p>Add new charts and update their mixes from your default songs folder while GuitarDrop is open.</p>}
   </section>;
 }
