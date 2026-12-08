@@ -126,6 +126,18 @@ export function makeIndex(notes) {
   const onsets = [...new Set(notes.map((n) => n.start))];
   return { notes, ends, onsets };
 }
+// Fretting-hand fingers in use: those pressing the sounding notes, and the
+// ones the next notes need while the hand stays in this position. Open
+// strings and picking-hand taps use no fretting finger.
+export function handFingers(active, upcoming) {
+  const fretted = (n) => n.fret > 0 && n.finger >= 1 && n.finger <= 4 && !n.tap;
+  const fingers = (notes) => [...new Set(notes.filter(fretted).map((n) => n.finger))].sort((a, b) => a - b);
+  const pressing = fingers(active);
+  const position = (active.find(fretted) || active[0] || upcoming.find(fretted))?.position;
+  const shift = upcoming.findIndex((n) => n.fret > 0 && n.position !== position);
+  const next = fingers(shift < 0 ? upcoming : upcoming.slice(0, shift)).filter((f) => !pressing.includes(f));
+  return { pressing, next };
+}
 // The look-ahead choices on the fretboard, remembered between sessions.
 export const AHEAD_CHOICES = [0, 1, 2, 3, 4, 6];
 export function atTime(index, time, ahead = 3) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aheadOpacity, aheadSteps, arrange, atTime, makeIndex } from '../src/music.js';
+import { aheadOpacity, aheadSteps, arrange, atTime, handFingers, makeIndex } from '../src/music.js';
 import { parseAscii, partFields, readImport, switchPart, ultraStar } from '../src/imports.js';
 import { yin } from '../src/yin.js';
 import { guideOn, Player } from '../src/player.js';
@@ -293,4 +293,67 @@ test('a saved track switches to another part of its stored score and keeps its r
   assert.deepEqual([lead.kind, lead.part, lead.notes.map((n) => n.fret)], ['Lead Guitar', 1, [5, 7]]);
   assert.deepEqual([lead.title, lead.recordings, lead.offset, lead.source], ['My title', track.recordings, 0.5, source]);
   assert.deepEqual(lead.folder, { part: 1, partName: 'Lead Guitar' });
+});
+
+test('the hand guide lights every finger down, and the ones the next notes in this position need', () => {
+  const n = (fret, finger, position, extra) => ({ fret, finger, position, ...extra });
+  // A double stop with an open string, then notes in the same position before a shift.
+  const active = [n(16, 3, 14), n(14, 1, 14), n(0, 0, 14)];
+  const upcoming = [n(15, 2, 14), n(14, 1, 14), n(17, 4, 14), n(5, 1, 5)];
+  assert.deepEqual(handFingers(active, upcoming), { pressing: [1, 3], next: [2, 4] });
+  assert.deepEqual(handFingers([n(0, 0, 3)], [n(2, 2, 3), n(7, 1, 7), n(4, 4, 3)]), { pressing: [], next: [2] },
+    'the coming fingers stop at the next shift');
+  assert.deepEqual(handFingers([], [n(3, 3, 1)]), { pressing: [], next: [3] }, 'during a rest the coming fingers show');
+  assert.deepEqual(handFingers([n(12, 2, 10, { tap: true })], []), { pressing: [], next: [] }, 'a tap is the picking hand');
+});
+
+test('while a recording plays the tab clock eases to it; a large gap moves the recording instead', async () => {
+  class FakeAudio extends EventTarget {
+    constructor() {
+      super();
+      this.paused = true;
+      this.seeking = false;
+      this.currentTime = 0;
+      this.duration = 100;
+    }
+    async play() { this.paused = false; }
+    pause() { this.paused = true; }
+    removeAttribute() {}
+    load() {}
+  }
+  const saved = { Audio: globalThis.Audio, url: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  globalThis.Audio = FakeAudio;
+  URL.createObjectURL = () => 'blob:song';
+  URL.revokeObjectURL = () => {};
+  const player = new Player({ ...studies[0], backing: new File([''], 'original.mp3'), offset: 0.2 });
+  const ctx = { currentTime: 0, state: 'running', resume: async () => {} };
+  const gap = () => player.audio.currentTime - (player.time + player.offset);
+  try {
+    player.ctx = ctx;
+    player.voice = () => {};
+    await player.play();
+    clearInterval(player.timer);
+    const el = player.audio;
+    assert.equal(el.currentTime, 0.2, 'playback starts the recording at the offset');
+    // This time the recording runs 50 ms behind the tab.
+    ctx.currentTime = 1;
+    el.currentTime = 1.15;
+    for (let i = 0; i < 60; i++) await player.syncAudio();
+    assert.ok(Math.abs(gap()) < 0.002, 'the tab caught up with the recording: ' + gap());
+    assert.equal(el.currentTime, 1.15, 'without moving the recording');
+    // A 10 ms nudge is followed the same way.
+    player.offset = 0.21;
+    for (let i = 0; i < 60; i++) await player.syncAudio();
+    assert.ok(Math.abs(gap()) < 0.002);
+    assert.equal(el.currentTime, 1.15);
+    // After a stall or a seek the recording jumps to the tab.
+    el.currentTime = 5;
+    await player.syncAudio();
+    assert.ok(Math.abs(gap()) < 1e-9);
+  } finally {
+    player.pause();
+    globalThis.Audio = saved.Audio;
+    URL.createObjectURL = saved.url;
+    URL.revokeObjectURL = saved.revoke;
+  }
 });

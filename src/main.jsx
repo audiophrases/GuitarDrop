@@ -15,14 +15,17 @@ import {
   ListChecks,
   ListMusic,
   Mic,
+  Minus,
   Music2,
   Pause,
   Pencil,
   Play,
+  Plus,
   Repeat2,
   Settings2,
   SkipBack,
   SkipForward,
+  Timer,
   SlidersHorizontal,
   Trash2,
   Upload,
@@ -31,7 +34,7 @@ import {
   X
 } from 'lucide-react';
 import { studies } from './studies.js';
-import { AHEAD_CHOICES, atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
+import { AHEAD_CHOICES, atTime, after, FINGERS, formatTime, handFingers, makeIndex, noteName } from './music.js';
 import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
 import { deleteTracks, savedTracks, saveTrack, updateTrack } from './storage.js';
@@ -44,7 +47,6 @@ import {
   markRemoved,
   noteOpened,
   openedTimes,
-  restoreStudies,
   selectRange,
   sortTracks
 } from './library.js';
@@ -71,6 +73,16 @@ const MIX_HINTS = {
   none: 'No recording. The synthesized guide plays the notes'
 };
 const speedText = (n) => Number(n.toFixed(2)) + '×';
+// The tab's timing against the recording, from the song's audio offset: a
+// positive offset skips into the recording, so the tab comes later.
+function timingText(offset = 0) {
+  const ms = Math.round(offset * 1000);
+  if (!ms) return '0 ms';
+  const size = Math.abs(ms) < 1000 ? Math.abs(ms) + ' ms' : (Math.abs(ms) / 1000).toFixed(2) + ' s';
+  return size + (ms > 0 ? ' later' : ' earlier');
+}
+const NUDGE = 0.01,
+  BIG_NUDGE = 0.1;
 // State kept in this browser between sessions. `parse` turns the stored text,
 // or null when there is none, into a valid value.
 function useStored(key, parse) {
@@ -330,10 +342,16 @@ function App() {
         /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)
       )
         return;
-      // R also works right after clicking a recording button.
+      // R and the timing keys also work right after clicking their buttons.
       if ((e.key === 'r' || e.key === 'R') && mixChoices.length > 1) {
         e.preventDefault();
         chooseMix(mixChoices[(mixChoices.indexOf(heardMix) + 1) % mixChoices.length]);
+      }
+      const earlier = e.code === 'BracketLeft' || e.key === '[' || e.key === '{',
+        later = e.code === 'BracketRight' || e.key === ']' || e.key === '}';
+      if ((earlier || later) && track.backing) {
+        e.preventDefault();
+        nudgeTiming((later ? 1 : -1) * (e.shiftKey ? BIG_NUDGE : NUDGE));
       }
       if (e.target.tagName === 'BUTTON') return;
       if (e.code === 'Space') {
@@ -364,9 +382,44 @@ function App() {
     player.seek(player.time);
     refresh();
   }
+  // Nudge the tab's timing against the recording while practicing. The music
+  // keeps playing and the tab eases to the new timing. The song saves it once
+  // the nudging pauses, since each save rewrites its record.
+  const timingSave = useRef(null);
+  function saveTiming() {
+    const pending = timingSave.current;
+    if (!pending) return Promise.resolve();
+    clearTimeout(pending.timer);
+    timingSave.current = null;
+    return updateTrack(pending.id, (current) => current && { ...current, offset: pending.offset }).catch((e) =>
+      setError('The tab timing was not saved. ' + e.message)
+    );
+  }
+  function nudgeTiming(delta) {
+    if (!track.backing) return;
+    if (timingSave.current && timingSave.current.id !== track.id) saveTiming();
+    const offset = Math.round(((track.offset || 0) + delta) * 1000) / 1000;
+    const t = { ...track, offset };
+    setTracks((all) => all.map((old) => (old.id === t.id ? t : old)));
+    player.track = t;
+    player.offset = offset;
+    clearTimeout(timingSave.current?.timer);
+    timingSave.current = { id: t.id, offset, timer: setTimeout(saveTiming, 400) };
+  }
+  useEffect(() => {
+    const hidden = () => document.visibilityState === 'hidden' && saveTiming();
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', saveTiming);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', saveTiming);
+    };
+  }, []);
   // `before` is the version the edit started from: the open track, or the
   // library entry being managed.
   async function persist(t, isNew = false, before = track) {
+    // A timing nudge still waiting to save goes first, so this edit keeps it.
+    await saveTiming();
     if (isNew) {
       // The folder watcher may have saved this song while its import dialog was open.
       if (t.folder) t = await updateTrack(t.id, current => current || t);
@@ -469,13 +522,6 @@ function App() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  function restoreBuiltIns() {
-    restoreStudies();
-    setTracks((all) => {
-      const have = new Set(all.map((t) => t.id));
-      return [...studies.filter((s) => !have.has(s.id)), ...all];
-    });
-  }
   function applyLoop(start, end, enable) {
     if (
       !(
@@ -494,7 +540,6 @@ function App() {
     player.seek(enable && (player.time < start || player.time >= end) ? start : player.time);
     refresh();
   }
-  const hiddenBuiltIns = studies.filter((s) => !tracks.some((t) => t.id === s.id)).length;
   // Search first, so each filter shows how many of the matches it keeps.
   const { visibleTracks, counts } = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -655,24 +700,53 @@ function App() {
                         <SlidersHorizontal size={19} />
                       </button>
                     </div>
-                    {mixChoices.length > 1 && (
+                    {(mixChoices.length > 1 || track.backing) && (
                       <div className="mix-switch">
-                        <span>
-                          <Headphones size={14} /> Play along with
-                        </span>
-                        <div className="seg" role="group" aria-label="Recording">
-                          {mixChoices.map((role) => (
-                            <button
-                              key={role}
-                              aria-pressed={heardMix === role}
-                              className={heardMix === role ? 'selected' : ''}
-                              title={MIX_HINTS[role]}
-                              onClick={() => chooseMix(role)}
-                            >
-                              {MIX_NAMES[role]}
-                            </button>
-                          ))}
-                        </div>
+                        {mixChoices.length > 1 && (
+                          <div className="mix-group">
+                            <span>
+                              <Headphones size={14} /> Play along with
+                            </span>
+                            <div className="seg" role="group" aria-label="Recording">
+                              {mixChoices.map((role) => (
+                                <button
+                                  key={role}
+                                  aria-pressed={heardMix === role}
+                                  className={heardMix === role ? 'selected' : ''}
+                                  title={MIX_HINTS[role]}
+                                  onClick={() => chooseMix(role)}
+                                >
+                                  {MIX_NAMES[role]}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {track.backing && (
+                          <div className="mix-group timing" role="group" aria-label="Tab timing">
+                            <span title="Line the tab up with the recording. Saved with this song.">
+                              <Timer size={14} /> Tab timing
+                            </span>
+                            {/* A mouse click leaves focus where it was, so Space still plays. */}
+                            <span className="nudge" onMouseDown={(e) => e.preventDefault()}>
+                              <button
+                                aria-label="Tab earlier"
+                                title="Move the tab 10 ms earlier, Shift-click 100 ms. Key: ["
+                                onClick={(e) => nudgeTiming(e.shiftKey ? -BIG_NUDGE : -NUDGE)}
+                              >
+                                <Minus size={14} />
+                              </button>
+                              <output aria-live="polite">{timingText(track.offset)}</output>
+                              <button
+                                aria-label="Tab later"
+                                title="Move the tab 10 ms later, Shift-click 100 ms. Key: ]"
+                                onClick={(e) => nudgeTiming(e.shiftKey ? BIG_NUDGE : NUDGE)}
+                              >
+                                <Plus size={14} />
+                              </button>
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -697,6 +771,12 @@ function App() {
                   {mixChoices.length > 1 && (
                     <span>
                       <kbd>R</kbd> Next recording
+                    </span>
+                  )}
+                  {track.backing && (
+                    <span>
+                      <kbd>[</kbd>
+                      <kbd>]</kbd> Tab timing
                     </span>
                   )}
                 </div>
@@ -729,7 +809,7 @@ function App() {
                         {focus ? 'String ' + focus.string + ' · Fret ' + focus.fret : 'Let the strings rest'}
                       </div>
                     </div>
-                    <Hand finger={focus?.finger} />
+                    <Hand {...handFingers(active, upcoming)} focus={focus?.finger} />
                   </div>
                   {active.length > 1 && (
                     <div className="chord-choices">
@@ -1045,13 +1125,6 @@ function App() {
                 )}
               </p>
             )}
-            {hiddenBuiltIns > 0 && (
-              <p className="restore-line">
-                <button className="text-btn" onClick={restoreBuiltIns}>
-                  Restore {hiddenBuiltIns === 1 ? 'the deleted built-in song' : 'the ' + hiddenBuiltIns + ' deleted built-in songs'}
-                </button>
-              </p>
-            )}
           </section>
         )}
       </main>
@@ -1262,7 +1335,10 @@ function AudioDialog({ track, setGuide, close, save }) {
                 onChange={(e) => setOffset(e.target.value)}
               />
             </label>
-            <p className="muted">Positive values skip into the recording. Negative values delay its start.</p>
+            <p className="muted">
+              Positive values skip into the recording, so the tab comes later. Negative values delay its start.
+              Tab timing under the play button nudges this in 10 ms steps.
+            </p>
           </>
         )}
         <p className="hint">

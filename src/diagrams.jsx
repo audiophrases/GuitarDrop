@@ -727,15 +727,18 @@ const creaseAt = (d, share) => {
   const [x2, y2] = along(d, d.length * share, d.width / 2 - 3);
   return 'M' + x1 + ' ' + y1 + ' L' + x2 + ' ' + y2;
 };
-export function Hand({ finger }) {
-  const lit = (i) => i > 0 && i === finger;
+const fingerNames = (list) => list.map((f) => DIGITS[f].name + ' ' + f).join(', ');
+// `pressing` are the fingers down now, `focus` the one on the current note,
+// `next` the fingers the coming notes in this position need.
+export function Hand({ pressing = [], focus, next = [] }) {
+  const lit = (i) => i > 0 && pressing.includes(i);
+  const coming = (i) => i > 0 && next.includes(i);
+  const label =
+    'Left hand, palm toward you. ' +
+    (pressing.length ? 'Fingers down: ' + fingerNames(pressing) + '.' : 'No fingers down.') +
+    (next.length ? ' Next in this position: ' + fingerNames(next) + '.' : '');
   return (
-    <svg
-      className="hand"
-      viewBox="-8 -12 126 150"
-      role="img"
-      aria-label={'Left hand, palm toward you. ' + (finger ? DIGITS[finger].name + ' finger, ' + finger : 'Open string')}
-    >
+    <svg className="hand" viewBox="-8 -12 126 150" role="img" aria-label={label}>
       {/* Outline first, then the fills on top, so only the outer edge of
           the hand shows a line. */}
       <g strokeWidth="4" strokeLinejoin="round">
@@ -746,8 +749,14 @@ export function Hand({ finger }) {
         <path d={PALM} fill={OUTLINE} stroke={OUTLINE} />
       </g>
       <path d={THUMB} fill={SKIN} />
+      {/* A coming finger gets a dashed edge, like the fretboard's next notes. */}
       {DIGITS.slice(1).map((d, i) =>
-        digitShape(d, { key: i, className: 'digit', fill: lit(i + 1) ? ACTIVE_SKIN : SKIN })
+        digitShape(d, {
+          key: i,
+          className: 'digit',
+          fill: lit(i + 1) ? ACTIVE_SKIN : SKIN,
+          ...(coming(i + 1) && { stroke: ACTIVE, strokeWidth: 1.6, strokeDasharray: '3.5 2.5' })
+        })
       )}
       <path d={PALM} fill={SKIN} />
       <g fill="none" strokeWidth="1.2" strokeLinecap="round">
@@ -760,12 +769,19 @@ export function Hand({ finger }) {
           />
         ))}
       </g>
-      {/* Labels sit just past each tip, so the fingers can stay slender. */}
+      {/* Labels sit just past each tip, so the fingers can stay slender. With
+          several fingers down, a ring marks the one on the current note. */}
       {DIGITS.map((d, i) => {
         const [x, y] = along(d, d.length + 8);
         return (
           <g key={i}>
             {lit(i) && <circle cx={x} cy={y} r="7" fill={ACTIVE} />}
+            {lit(i) && i === focus && pressing.length > 1 && (
+              <circle cx={x} cy={y} r="9.6" fill="none" stroke={ACTIVE} strokeWidth="1.3" />
+            )}
+            {coming(i) && (
+              <circle cx={x} cy={y} r="7" fill="#fffefa" stroke={ACTIVE} strokeWidth="1.3" strokeDasharray="2.6 2" />
+            )}
             <text
               x={x}
               y={y + 3.6}
@@ -773,7 +789,7 @@ export function Hand({ finger }) {
               fontSize="10.5"
               fontWeight="700"
               textAnchor="middle"
-              fill={lit(i) ? 'white' : '#56695a'}
+              fill={lit(i) ? 'white' : coming(i) ? ACTIVE : '#56695a'}
             >
               {d.label}
             </text>

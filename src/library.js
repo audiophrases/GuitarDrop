@@ -65,8 +65,7 @@ export function unmarkRemoved(tabId) {
   if (set.delete(tabId)) writeSet(REMOVED, set);
 }
 
-// Built-in songs ship with the app, so deleting one hides it in this browser
-// until Restore built-in songs brings them back.
+// Built-in songs ship with the app, so deleting one hides it in this browser.
 const HIDDEN = 'guitardrop-hidden-studies';
 export const hiddenStudies = () => readSet(HIDDEN);
 export function hideStudy(id) {
@@ -74,7 +73,6 @@ export function hideStudy(id) {
   set.add(id);
   writeSet(HIDDEN, set);
 }
-export const restoreStudies = () => writeSet(HIDDEN, new Set());
 
 // Library filters. `builtIn` says whether the song ships with the app.
 const has = (track, role) => !!recordingsOf(track)[role];

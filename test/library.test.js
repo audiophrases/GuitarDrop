@@ -4,7 +4,7 @@ import { exporter, importer } from '@coderline/alphatab/core';
 import { readImport } from '../src/imports.js';
 import {
   editRecordings, hiddenStudies, hideStudy, LIBRARY_FILTERS, markRemoved, noteOpened, openedTimes, recordingRole,
-  removedSongs, replaceChart, restoreStudies, selectRange, sortTracks, unmarkRemoved
+  removedSongs, replaceChart, selectRange, sortTracks, unmarkRemoved
 } from '../src/library.js';
 import { FolderImporter } from '../src/folderImport.js';
 
@@ -82,7 +82,7 @@ test('the folder watcher keeps a hand-added tab when the folder chart changes, a
   assert.equal(kept.folder.keepTab, true);
 });
 
-test('deleted built-in songs stay hidden until restored, apart from deleted folder songs', () => {
+test('deleted built-in songs stay hidden, apart from deleted folder songs', () => {
   const store = fakeStorage();
   try {
     hideStudy('copper');
@@ -91,11 +91,10 @@ test('deleted built-in songs stay hidden until restored, apart from deleted fold
     markRemoved('tab');
     assert.deepEqual([...hiddenStudies()], ['copper', 'burn']);
     assert.deepEqual([...removedSongs()], ['tab']);
-    restoreStudies();
-    assert.equal(hiddenStudies().size, 0);
-    assert.equal(store.has('guitardrop-hidden-studies'), false);
     unmarkRemoved('tab');
     assert.equal(removedSongs().size, 0);
+    assert.equal(store.has('guitardrop-removed-songs'), false);
+    assert.deepEqual([...hiddenStudies()], ['copper', 'burn']);
   } finally {
     delete globalThis.localStorage;
   }

@@ -4,6 +4,12 @@ import { pitchCurve, sounding, VIBRATO_DEPTH, VIBRATO_RATE, vibratoStart } from 
 // The synthesized guide plays the written notes unless a recording is attached,
 // since the recording already carries the song. A track's own choice wins.
 export const guideOn = (track) => track.guide ?? !track.backing;
+// Share of the gap to the recording the tab clock closes on each tick. Small
+// steps smooth out the jitter of the media clock: about a quarter second to
+// settle.
+const FOLLOW = 0.1;
+// Beyond this gap the recording jumps to the tab instead, after a seek or a stall.
+const RESYNC = 0.16;
 
 export class Player {
   constructor(track) {
@@ -90,8 +96,16 @@ export class Player {
       el.pause();
       return;
     }
-    if (force || Math.abs(el.currentTime - target) > 0.16) el.currentTime = target;
+    const drift = el.currentTime - target;
+    if (force || Math.abs(drift) > RESYNC) el.currentTime = target;
+    else if (this.playing && !el.paused && !el.seeking) this.follow(drift);
     if (el.paused && (this.playing || this.starting)) await el.play();
+  }
+  // The recording keeps the beat: the tab clock eases toward where the
+  // recording really is, so the song's timing offset alone decides how the
+  // two line up, however late the recording started this time.
+  follow(drift) {
+    this.anchor -= (drift * FOLLOW) / this.speed;
   }
   async play() {
     if (this.playing || this.starting) return;

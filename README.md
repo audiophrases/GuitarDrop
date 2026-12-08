@@ -71,15 +71,18 @@ Every song has a **⋯** button on its library card and a **Manage song** button
 - **Add recordings**: choose one or more audio files. Names ending in **(No Guitar)**, **(Guitar)**, **(Karaoke)** or **(Vocals)** set the role, and a plain name counts as **Original**. Change a role before saving if needed. A new file replaces the one already in that role.
 - **Remove** a recording with its bin icon. The undo arrow keeps it. If you remove the recording you chose to play, the song goes back to its default, the original when it has one.
 - **Delete from library** asks for confirmation, then removes the copies saved in this browser. The files on your computer stay. While **Watch songs folder** is on, a deleted folder song isn't added back. Import it again from **Import song** to restore it.
-- Deleting a built-in study hides it in this browser and drops any changes you made to it. To bring the originals back, click **Restore the deleted built-in songs** at the bottom of the Library.
+- Deleting a built-in study hides it for good in this browser and drops any changes you made to it.
 
 ## Practice
 
 - Press **Space** to play or pause and **← / →** to step between note onsets. Click a number in the scrolling tab to seek.
 - **Play along with**, under the play button, switches the recording: **Original**, **No Guitar**, **Guitar Only**, **Karaoke**, **Vocals** or **Off** for the synthesized guide alone. Press **R** to step through them. The switch keeps your place in the song and doesn't stop the music. Songs start on the original, and the browser remembers the recording you pick for each song.
+- **Tab timing**, next to **Play along with**, lines the tab up with the recording. **−** moves the tab 10 ms earlier and **+** 10 ms later; Shift-click moves it 100 ms. The **[** and **]** keys do the same, with Shift for 100 ms. If the notes light up before you hear them, move the tab later. The music keeps playing while you adjust, and the song keeps its timing between sessions. It is the same setting as **Audio offset** in **Audio settings**, which takes an exact value, for example to skip a long intro.
+- While a recording plays, the tab follows it, so the timing you set holds every time you press play.
 - The menu above the fretboard sets how many notes ahead it shows, or turns the look-ahead off. The browser remembers it between sessions.
 - Set playback speed from 25% to 150%. The guide keeps its pitch and the backing recording uses browser pitch preservation.
 - Turn on **Loop section**, enter the start and end in original recording seconds, then click the checkmark.
+- The hand in **Hand guide** lights every finger that's down. In a chord, a ring marks the finger on the current note; click a note name below the hand to switch. Fingers the next notes need before the hand shifts have a dashed outline, as on the fretboard. They follow the look-ahead setting.
 - Open the pencil in **Hand guide** to change a finger or move a note to another string at the same pitch. For chords, select the note to edit first.
 - The synthesized guitar guide plays the written notes when no recording is attached. With a recording it stays off unless you switch it on under **Audio settings**, which saves the choice with the track. Adjust the recording offset there too. A positive offset skips into the audio. A negative offset delays its start.
 - **Listen to guitar** compares one detected pitch at a time with the current notes. Headphones help the microphone pick up the guitar separately from the guide and backing.

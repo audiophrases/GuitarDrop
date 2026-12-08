@@ -1583,12 +1583,19 @@ dialog .song-filters .seg {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 12px;
+  gap: 8px 26px;
   margin-top: 8px;
   padding-top: 11px;
   border-top: 1px solid var(--border);
 }
-.mix-switch > span {
+.mix-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+}
+.mix-group > span:first-child {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1607,9 +1614,30 @@ dialog .song-filters .seg {
 .hand .digit {
   transition: fill 0.15s;
 }
-.restore-line {
-  margin-top: 18px;
+.nudge {
+  display: inline-flex;
+  align-items: center;
+  background: #e9ece2;
+  border-radius: 8px;
+  padding: 3px;
+}
+.nudge button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: #4b5a4d;
+}
+.nudge button:hover {
+  background: var(--paper);
+}
+.nudge output {
+  min-width: 88px;
   text-align: center;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Library filter, order and selection */

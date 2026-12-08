@@ -201,9 +201,8 @@ export function ManageDialog({ track, builtIn = false, close, save, remove }) {
           <>
             {builtIn ? (
               <p>
-                Delete <b>{track.title}</b> from your library? It’s a built-in song, so{' '}
-                <b>Restore the deleted built-in songs</b> at the bottom of the Library brings back the original. Changes
-                you made to it here won’t come back.
+                Delete <b>{track.title}</b> from your library? It’s a built-in song, so it stays hidden in this browser,
+                and changes you made to it go too.
               </p>
             ) : (
               <p>
@@ -272,8 +271,8 @@ export function BatchDeleteDialog({ songs, isBuiltIn, close, remove }) {
         {builtIns < songs.length && 'The copies saved in this browser go, and the original files stay on your computer. '}
         {folders && 'The folder watcher won’t add deleted folder songs back. To restore one, import it again. '}
         {builtIns > 0 &&
-          (builtIns === 1 ? 'The built-in song comes' : 'The ' + builtIns + ' built-in songs come') +
-            ' back with Restore the deleted built-in songs at the bottom of the Library.'}
+          (builtIns === 1 ? 'The built-in song stays' : 'The ' + builtIns + ' built-in songs stay') +
+            ' hidden in this browser.'}
       </p>
       <div className="confirm-actions">
         <button type="button" className="danger-btn" disabled={busy} onClick={deleteAll}>
