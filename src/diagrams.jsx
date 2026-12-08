@@ -679,45 +679,94 @@ export function Tablature({ track, index, time, seek }) {
   );
 }
 
-const tips = [
-  [28, 53],
-  [51, 26],
-  [77, 15],
-  [101, 25],
-  [124, 44]
+// The fretting (left) hand, palm toward you, as when you hold it up to look
+// at it: the short thumb (T) sits low on the left, then index 1, the tallest
+// middle finger 2, ring 3 and the short pinky 4. Each digit grows from its
+// base on the palm at an angle (degrees, positive leans right).
+const DIGITS = [
+  { base: [44, 103], angle: -50, length: 52, width: 19, label: 'T', name: 'Thumb' },
+  { base: [51, 64], angle: -8, length: 44, width: 16.5, label: '1', name: 'Index' },
+  { base: [69, 60], angle: -1, length: 52, width: 17, label: '2', name: 'Middle' },
+  { base: [86, 61], angle: 6, length: 47, width: 16.5, label: '3', name: 'Ring' },
+  { base: [101, 67], angle: 15, length: 33, width: 14.5, label: '4', name: 'Pinky' }
 ];
+const PALM = 'M44 140 C40 122 36 102 37 86 C37 75 39 67 45 62 C56 55 92 53 106 61 C112 65 115 74 115 87 C115 104 111 122 106 140 Z';
+const SKIN = '#e1e8dc',
+  OUTLINE = '#758977',
+  CREASE = '#acbba8',
+  ACTIVE = '#d65d31',
+  ACTIVE_SKIN = '#f6c3a5';
+// A point `d` along a digit from its base, `side` across it.
+function along({ base: [x, y], angle }, d, side = 0) {
+  const a = (angle * Math.PI) / 180;
+  return [x + Math.sin(a) * d + Math.cos(a) * side, y - Math.cos(a) * d + Math.sin(a) * side];
+}
+// A rounded digit; its root runs under the palm, which hides it.
+const digitShape = (d, props) => (
+  <rect
+    x={d.base[0] - d.width / 2}
+    y={d.base[1] - d.length}
+    width={d.width}
+    height={d.length + 16}
+    rx={d.width / 2}
+    transform={'rotate(' + d.angle + ' ' + d.base[0] + ' ' + d.base[1] + ')'}
+    {...props}
+  />
+);
+const creaseAt = (d, share) => {
+  const [x1, y1] = along(d, d.length * share, -(d.width / 2 - 3));
+  const [x2, y2] = along(d, d.length * share, d.width / 2 - 3);
+  return 'M' + x1 + ' ' + y1 + ' L' + x2 + ' ' + y2;
+};
 export function Hand({ finger }) {
+  const lit = (i) => i > 0 && i === finger;
   return (
     <svg
       className="hand"
-      viewBox="0 0 151 113"
+      viewBox="-8 0 130 132"
       role="img"
-      aria-label={'Left hand, ' + (finger ? 'finger ' + finger : 'open string')}
+      aria-label={'Left hand, palm toward you. ' + (finger ? DIGITS[finger].name + ' finger, ' + finger : 'Open string')}
     >
-      <path
-        d="M53 109 C47 92 36 83 29 69 L20 55 Q16 46 23 43 Q28 40 33 47 L45 62 L42 28 Q41 17 49 16 Q57 15 59 25 L64 52 L66 18 Q66 6 76 5 Q85 5 85 16 L85 51 L91 25 Q93 15 102 16 Q110 17 109 26 L104 59 L114 42 Q118 34 125 36 Q133 39 130 47 L118 79 Q115 93 105 109"
-        fill="#e1e8dc"
-        stroke="#758977"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path d="M51 71 Q64 65 73 66 M76 85 Q82 71 99 68" fill="none" stroke="#acbba8" strokeWidth="1.3" />
-      {tips.slice(1).map(([x, y], i) => (
-        <g key={i}>
-          <circle cx={x} cy={y} r={9} fill={i + 1 === finger ? '#d65d31' : '#c3cfbd'} />
-          <text
-            x={x}
-            y={y + 3.4}
-            fontFamily="sans-serif"
-            fontSize="10"
-            fontWeight="700"
-            textAnchor="middle"
-            fill={i + 1 === finger ? 'white' : '#485c4c'}
-          >
-            {i + 1}
-          </text>
-        </g>
-      ))}
+      {/* Outline first, then the fills on top, so only the outer edge of
+          the hand shows a line. */}
+      <g strokeWidth="4" strokeLinejoin="round">
+        {DIGITS.map((d, i) =>
+          digitShape(d, { key: i, fill: lit(i) ? ACTIVE : OUTLINE, stroke: lit(i) ? ACTIVE : OUTLINE })
+        )}
+        <path d={PALM} fill={OUTLINE} stroke={OUTLINE} />
+      </g>
+      {DIGITS.map((d, i) => digitShape(d, { key: i, className: 'digit', fill: lit(i) ? ACTIVE_SKIN : SKIN }))}
+      <path d={PALM} fill={SKIN} />
+      <g fill="none" strokeWidth="1.3" strokeLinecap="round">
+        <path d="M58 72 Q82 64 106 72 M46 86 Q64 78 86 82 M49 72 Q44 96 56 126" stroke={CREASE} />
+        {DIGITS.map((d, i) => (
+          <path
+            key={i}
+            d={i ? creaseAt(d, 0.36) + ' ' + creaseAt(d, 0.66) : creaseAt(d, 0.6)}
+            stroke={lit(i) ? '#e39370' : CREASE}
+          />
+        ))}
+      </g>
+      {DIGITS.map((d, i) => {
+        const [x, y] = along(d, d.length - d.width / 2);
+        const r = Math.min(7.5, d.width / 2 - 1.5);
+        return (
+          <g key={i}>
+            <circle cx={x} cy={y} r={r} fill={lit(i) ? ACTIVE : '#c3cfbd'} />
+            <text
+              x={x}
+              y={y + 3.4}
+              fontFamily="sans-serif"
+              fontSize="9.5"
+              fontWeight="700"
+              textAnchor="middle"
+              fill={lit(i) ? 'white' : '#485c4c'}
+            >
+              {d.label}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }

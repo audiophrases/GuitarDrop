@@ -666,7 +666,7 @@ kbd {
 }
 .hand {
   width: 45%;
-  max-width: 130px;
+  max-width: 124px;
   align-self: flex-end;
   margin-bottom: -2px;
   flex-shrink: 1;
@@ -1602,4 +1602,12 @@ dialog .song-filters .seg {
 .mix-switch .seg button {
   padding: 5px 11px;
   font-size: 12px;
+}
+
+.hand .digit {
+  transition: fill 0.15s;
+}
+.restore-line {
+  margin-top: 18px;
+  text-align: center;
 }

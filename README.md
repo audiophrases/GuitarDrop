@@ -47,12 +47,13 @@ GuitarDrop pairs the score with a completed SongHaven recording by artist and ti
 
 ## Manage your library
 
-Each imported song has a **⋯** button on its library card and a **Manage song** button above its fretboard. The built-in studies can't be changed. Changes apply when you click **Save changes**.
+Every song has a **⋯** button on its library card and a **Manage song** button above its fretboard, the five built-in studies included. Changes apply when you click **Save changes**.
 
 - **Add tab** or **Replace tab**: choose a Guitar Pro, MusicXML or ASCII tab, for example to give a vocal melody a real guitar part or to swap in a better transcription. The title, recordings, lyrics, mix and audio offset stay. The new tab opens on its main part. A tab added this way stays when the folder's own chart changes later.
 - **Add recordings**: choose one or more audio files. Names ending in **(No Guitar)**, **(Guitar)**, **(Karaoke)** or **(Vocals)** set the role, and a plain name counts as **Original**. Change a role before saving if needed. A new file replaces the one already in that role.
 - **Remove** a recording with its bin icon. The undo arrow keeps it. If you remove the recording you chose to play, the song goes back to its default, the original when it has one.
 - **Delete from library** asks for confirmation, then removes the copies saved in this browser. The files on your computer stay. While **Watch songs folder** is on, a deleted folder song isn't added back. Import it again from **Import song** to restore it.
+- Deleting a built-in study hides it in this browser and drops any changes you made to it. To bring the originals back, click **Restore the deleted built-in songs** at the bottom of the Library.
 
 ## Practice
 

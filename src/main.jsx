@@ -33,7 +33,7 @@ import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
 import { deleteTrack, savedTracks, saveTrack, updateTrack } from './storage.js';
 import { switchPart } from './imports.js';
-import { markRemoved } from './library.js';
+import { hiddenStudies, hideStudy, markRemoved, restoreStudies } from './library.js';
 import { ManageDialog } from './manage.jsx';
 import { automaticMix, MIX_ORDER, mixLabels, selectedBacking } from './stems.js';
 import { FolderControls, useFolderLibrary } from './folderLibrary.jsx';
@@ -43,7 +43,7 @@ import { audioAccept, Dialog, EditDialog, ImportDialog } from './dialogs.jsx';
 import './style.css';
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5];
-// Built-in studies ship with the app; only imported songs can be managed.
+// Built-in studies ship with the app. Deleting one hides it in this browser.
 const isStudy = (t) => studies.some((s) => s.id === t.id);
 const MIX_NAMES = { ...mixLabels, custom: 'Attached', none: 'Off' };
 const MIX_HINTS = {
@@ -85,12 +85,16 @@ function Toggle({ label, on, change }) {
   );
 }
 function App() {
-  const [tracks, setTracks] = useState(studies),
-    [id, setId] = useState(studies[0].id);
-  const track = tracks.find((t) => t.id === id) || studies[0];
-  const [player] = useState(() => new Player(studies[0]));
+  // Built-in songs deleted in this browser stay out of the library.
+  const [tracks, setTracks] = useState(() => {
+      const hidden = hiddenStudies();
+      return studies.filter((s) => !hidden.has(s.id));
+    }),
+    [id, setId] = useState(() => (tracks[0] || studies[0]).id);
+  const track = tracks.find((t) => t.id === id) || tracks[0] || studies[0];
+  const [player] = useState(() => new Player(track));
   const [clock] = useState(() => () => player.time);
-  const [view, setView] = useState('studio'),
+  const [view, setView] = useState(() => (tracks.length ? 'studio' : 'library')),
     [dialog, setDialog] = useState(() => new URLSearchParams(location.search).get('songhaven') ? 'songhaven' : ''),
     [error, setError] = useState('');
   const [now, setNow] = useState(0),
@@ -207,15 +211,20 @@ function App() {
     savedTracks()
       .then((records) => {
         if (!live) return;
-        const map = new Map([...studies, ...records].map((t) => [t.id, t]));
+        const hidden = hiddenStudies();
+        const map = new Map([...studies, ...records].filter((t) => !hidden.has(t.id)).map((t) => [t.id, t]));
         setTracks([...map.values()]);
         setLibraryReady(true);
         let last;
         try {
           last = localStorage.getItem('guitardrop-current');
         } catch {}
-        if (selectedAt.current === mark && (map.has(last) || map.get(studies[0].id) !== studies[0]))
-          select(map.get(last) || map.get(studies[0].id));
+        if (selectedAt.current === mark) {
+          // Reopen the last song, else the first one in the library.
+          const pick = map.get(last) || map.values().next().value;
+          if (!pick) setView('library');
+          else if (pick !== player.track) select(pick);
+        }
       })
       .catch(() => setError('Browser storage is unavailable. The built-in studies are ready to play.'));
     return () => {
@@ -356,16 +365,27 @@ function App() {
     }
   }
   // Delete a library entry. A deleted folder song stays out of the folder
-  // watcher until it is imported again. The open song falls back to a study.
+  // watcher until it is imported again. A built-in song is hidden in this
+  // browser, and its saved edits go. The open song moves to the next one.
   async function removeTrack(t) {
     await deleteTrack(t.id);
+    if (isStudy(t)) hideStudy(t.id);
     if (t.folder) markRemoved(t.folder.tabId);
+    const rest = tracks.filter((old) => old.id !== t.id);
     setTracks((all) => all.filter((old) => old.id !== t.id));
     if (t.id === player.track.id) {
       pause();
       stopMic();
-      select(tracks.find((s) => s.id === studies[0].id) || studies[0], view === 'studio');
+      if (rest.length) select(rest[0], view === 'studio');
+      else setView('library');
     }
+  }
+  function restoreBuiltIns() {
+    restoreStudies();
+    setTracks((all) => {
+      const have = new Set(all.map((t) => t.id));
+      return [...studies.filter((s) => !have.has(s.id)), ...all];
+    });
   }
   function applyLoop(start, end, enable) {
     if (
@@ -385,6 +405,7 @@ function App() {
     player.seek(enable && (player.time < start || player.time >= end) ? start : player.time);
     refresh();
   }
+  const hiddenBuiltIns = studies.filter((s) => !tracks.some((t) => t.id === s.id)).length;
   const visibleTracks = tracks.filter(
     (t) =>
       (filter !== 'Imported' || !isStudy(t)) &&
@@ -460,18 +481,16 @@ function App() {
                 </p>
               </div>
               <div className="track-actions">
-                {!isStudy(track) && (
-                  <button
-                    className="light-btn"
-                    onClick={() => {
-                      pause();
-                      setManaging(track.id);
-                    }}
-                  >
-                    <Settings2 size={16} />
-                    Manage song
-                  </button>
-                )}
+                <button
+                  className="light-btn"
+                  onClick={() => {
+                    pause();
+                    setManaging(track.id);
+                  }}
+                >
+                  <Settings2 size={16} />
+                  Manage song
+                </button>
                 <button className="light-btn switch-track" onClick={library}>
                   <ListMusic size={16} />
                   Change track
@@ -817,22 +836,27 @@ function App() {
                     </div>
                     <Play size={18} />
                   </button>
-                  {!isStudy(t) && (
-                    <button
-                      className="icon-btn manage-btn"
-                      aria-label={'Manage ' + t.title}
-                      title="Manage song: tab, recordings, delete"
-                      onClick={() => setManaging(t.id)}
-                    >
-                      <Ellipsis size={18} />
-                    </button>
-                  )}
+                  <button
+                    className="icon-btn manage-btn"
+                    aria-label={'Manage ' + t.title}
+                    title="Manage song: tab, recordings, delete"
+                    onClick={() => setManaging(t.id)}
+                  >
+                    <Ellipsis size={18} />
+                  </button>
                 </div>
               ))}
             </div>
             {!visibleTracks.length && (
               <p className="empty">
                 {search ? 'No matching tracks.' : 'Import a song to start your library.'}
+              </p>
+            )}
+            {hiddenBuiltIns > 0 && (
+              <p className="restore-line">
+                <button className="text-btn" onClick={restoreBuiltIns}>
+                  Restore {hiddenBuiltIns === 1 ? 'the deleted built-in song' : 'the ' + hiddenBuiltIns + ' deleted built-in songs'}
+                </button>
               </p>
             )}
           </section>
@@ -864,6 +888,7 @@ function App() {
         <ManageDialog
           key={managed.id}
           track={managed}
+          builtIn={isStudy(managed)}
           close={() => setManaging(null)}
           save={(t) => persist(t, false, managed)}
           remove={removeTrack}

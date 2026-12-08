@@ -36,25 +36,40 @@ export function editRecordings(track, added = [], dropped = []) {
   return { ...track, recordings, mix: kept, backing: selectedBacking(recordings, kept) };
 }
 
-const REMOVED = 'guitardrop-removed-songs';
-export function removedSongs() {
+function readSet(key) {
   try {
-    return new Set(JSON.parse(localStorage.getItem(REMOVED) || '[]'));
+    return new Set(JSON.parse(localStorage.getItem(key) || '[]'));
   } catch {
     return new Set();
   }
 }
-function keep(set) {
+function writeSet(key, set) {
   try {
-    localStorage.setItem(REMOVED, JSON.stringify([...set]));
+    if (set.size) localStorage.setItem(key, JSON.stringify([...set]));
+    else localStorage.removeItem(key);
   } catch {}
 }
+
+// Folder songs deleted from the library, by folder tab id.
+const REMOVED = 'guitardrop-removed-songs';
+export const removedSongs = () => readSet(REMOVED);
 export function markRemoved(tabId) {
   const set = removedSongs();
   set.add(tabId);
-  keep(set);
+  writeSet(REMOVED, set);
 }
 export function unmarkRemoved(tabId) {
   const set = removedSongs();
-  if (set.delete(tabId)) keep(set);
+  if (set.delete(tabId)) writeSet(REMOVED, set);
 }
+
+// Built-in songs ship with the app, so deleting one hides it in this browser
+// until Restore built-in songs brings them back.
+const HIDDEN = 'guitardrop-hidden-studies';
+export const hiddenStudies = () => readSet(HIDDEN);
+export function hideStudy(id) {
+  const set = hiddenStudies();
+  set.add(id);
+  writeSet(HIDDEN, set);
+}
+export const restoreStudies = () => writeSet(HIDDEN, new Set());

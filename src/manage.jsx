@@ -11,7 +11,7 @@ const partsText = (name, count) => [name, count > 1 && count + ' parts'].filter(
 
 // Library maintenance for one imported song: add or replace its tab, add or
 // remove recordings, or delete it. Changes apply together on Save.
-export function ManageDialog({ track, close, save, remove }) {
+export function ManageDialog({ track, builtIn = false, close, save, remove }) {
   const [tab, setTab] = useState(null),
     [bpm, setBpm] = useState(90);
   const [added, setAdded] = useState([]),
@@ -199,11 +199,19 @@ export function ManageDialog({ track, close, save, remove }) {
       <div className="manage-delete">
         {confirming ? (
           <>
-            <p>
-              Delete <b>{track.title}</b> from your library? The copies saved in this browser go, and the original files
-              stay on your computer.
-              {track.folder && ' The folder watcher won’t add it back. To restore it, import it again.'}
-            </p>
+            {builtIn ? (
+              <p>
+                Delete <b>{track.title}</b> from your library? It’s a built-in song, so{' '}
+                <b>Restore the deleted built-in songs</b> at the bottom of the Library brings back the original. Changes
+                you made to it here won’t come back.
+              </p>
+            ) : (
+              <p>
+                Delete <b>{track.title}</b> from your library? The copies saved in this browser go, and the original
+                files stay on your computer.
+                {track.folder && ' The folder watcher won’t add it back. To restore it, import it again.'}
+              </p>
+            )}
             <div className="confirm-actions">
               <button type="button" className="danger-btn" disabled={busy} onClick={deleteSong}>
                 <Trash2 size={15} />
