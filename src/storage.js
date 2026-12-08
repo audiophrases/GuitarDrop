@@ -35,6 +35,7 @@ function stored(track) {
 }
 export const savedTracks = async () => (await transaction('readonly', s => s.getAll())).map(playable);
 export const saveTrack = track => transaction('readwrite', s => s.put(stored(track)));
+export const deleteTrack = id => transaction('readwrite', s => s.delete(id));
 
 // Read and merge in one transaction so a late mix and a fingering edit coexist.
 export async function updateTrack(id, apply) {

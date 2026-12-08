@@ -45,6 +45,15 @@ GuitarDrop pairs the score with a completed SongHaven recording by artist and ti
 | Songhaven export | Select the Audio + TXT files together. UltraStar pitches become a guitar arrangement of the vocal melody. A duet opens on the first voice; switch voices above the title. A whole-octave shift is shown if needed to fit the guitar. |
 | GuitarDrop Studio | Double-click **guitardrop-studio.bat**. Under **Watch the Songhaven folder**, choose your songs folder. Approve the songs to process and keep Studio open. It writes **(Guitar)** and **(No Guitar)** beside each original. GuitarDrop’s library watcher picks up both. **Automatic** uses No Guitar first, followed by Karaoke, Original and Guitar Only when available. |
 
+## Manage your library
+
+Each imported song has a **⋯** button on its library card and a **Manage song** button above its fretboard. The built-in studies can't be changed. Changes apply when you click **Save changes**.
+
+- **Add tab** or **Replace tab**: choose a Guitar Pro, MusicXML or ASCII tab, for example to give a vocal melody a real guitar part or to swap in a better transcription. The title, recordings, lyrics, mix and audio offset stay. The new tab opens on its main part. A tab added this way stays when the folder's own chart changes later.
+- **Add recordings**: choose one or more audio files. Names ending in **(No Guitar)**, **(Guitar)**, **(Karaoke)** or **(Vocals)** set the role, and a plain name counts as **Original**. Change a role before saving if needed. A new file replaces the one already in that role.
+- **Remove** a recording with its bin icon. The undo arrow keeps it. If the removed recording was the selected mix, the song goes back to **Automatic**.
+- **Delete from library** asks for confirmation, then removes the copies saved in this browser. The files on your computer stay. While **Watch songs folder** is on, a deleted folder song isn't added back. Import it again from **Import song** to restore it.
+
 ## Practice
 
 - Press **Space** to play or pause and **← / →** to step between note onsets. Click a number in the scrolling tab to seek.

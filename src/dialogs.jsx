@@ -6,6 +6,7 @@ import { SonghavenPicker } from './songhaven.jsx';
 import { SongFolderPicker } from './songFolderPicker.jsx';
 import { folderIdentity } from './folderImport.js';
 import { selectedBacking } from './stems.js';
+import { unmarkRemoved } from './library.js';
 
 export function Dialog({ title, children, close }) {
   const ref = useRef(null);
@@ -55,6 +56,8 @@ export function ImportDialog({ close, save, initialJob, tracks, openTrack }) {
     const folder = row && { tabId: row.id, name: row.score.name, scoreId: row.score.id,
       identity: { title: song.title, artist: song.artist }, part, partName: song.parts[part].name,
       jobId: null, stamps: Object.fromEntries(Object.entries(row.files).map(([role, file]) => [role, file.id])) };
+    // Importing a deleted folder song again lets the folder watcher follow it.
+    if (row) unmarkRemoved(row.id);
     await save({
       ...fields,
       id: folder ? 'folder-' + row.id : crypto.randomUUID(),

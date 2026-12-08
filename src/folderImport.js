@@ -69,7 +69,8 @@ export class FolderImporter {
       const choice = choices.get(tab.id) || {};
       const name = tab.score?.name || source?.name;
       try {
-        const scoreChanged = tab.score && tab.score.id !== source?.scoreId;
+        // A tab added by hand in Manage song outlasts changes to the folder's chart.
+        const scoreChanged = tab.score && tab.score.id !== source?.scoreId && !source?.keepTab;
         if (tab.score && !previous.has(tab.score.id)) continue;
         let parsed, who = source?.identity, part = source?.part;
         const row = { id: tab.id, name };
@@ -131,7 +132,7 @@ export class FolderImporter {
         }
         if (!scoreChanged && lyrics === undefined && !Object.keys(added).length && jobId === savedJob) continue;
         const folder = { tabId: tab.id, name, identity: who, part, partName: parsed?.parts[part].name || source?.partName,
-          scoreId: tab.score?.id || source?.scoreId, jobId: jobId || null, stamps };
+          scoreId: tab.score?.id || source?.scoreId, jobId: jobId || null, stamps, ...(source?.keepTab && { keepTab: true }) };
         if (!active()) break;
         const saved = await commit(id, current => {
           // A second tab may have imported or revised this score while it was loading.

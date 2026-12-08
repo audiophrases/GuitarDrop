@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
 import { FolderImporter, folderCatalog } from './folderImport.js';
 import { updateTrack } from './storage.js';
+import { removedSongs } from './library.js';
 
 const preference = 'guitardrop-watch-downloads';
 export function useFolderLibrary(ready, tracks, onTrack) {
@@ -23,6 +24,9 @@ export function useFolderLibrary(ready, tracks, onTrack) {
       try {
         const catalog = await folderCatalog();
         if (!active) return;
+        // Songs deleted from the library stay out until they are imported again.
+        const removed = removedSongs();
+        catalog.tabs = catalog.tabs.filter(tab => !removed.has(tab.id));
         const byId = new Map(latest.current.tracks.map(t => [t.id, t]));
         const result = await importer.scan(catalog, byId, choices.current, async (id, apply) => {
           const track = await updateTrack(id, apply);

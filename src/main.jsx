@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Ellipsis,
   FileMusic,
   Gauge,
   Hand as HandIcon,
@@ -17,6 +18,7 @@ import {
   Pencil,
   Play,
   Repeat2,
+  Settings2,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -29,8 +31,10 @@ import { studies } from './studies.js';
 import { atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
 import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
-import { savedTracks, saveTrack, updateTrack } from './storage.js';
+import { deleteTrack, savedTracks, saveTrack, updateTrack } from './storage.js';
 import { switchPart } from './imports.js';
+import { markRemoved } from './library.js';
+import { ManageDialog } from './manage.jsx';
 import { automaticMix, mixLabels, selectedBacking } from './stems.js';
 import { FolderControls, useFolderLibrary } from './folderLibrary.jsx';
 import { yin } from './yin.js';
@@ -39,6 +43,8 @@ import { audioAccept, Dialog, EditDialog, ImportDialog } from './dialogs.jsx';
 import './style.css';
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5];
+// Built-in studies ship with the app; only imported songs can be managed.
+const isStudy = (t) => studies.some((s) => s.id === t.id);
 const speedText = (n) => Number(n.toFixed(2)) + '×';
 function Artwork({ track }) {
   return (
@@ -93,7 +99,9 @@ function App() {
   const mic = useRef(null),
     micGeneration = useRef(0);
   const [search, setSearch] = useState(''),
-    [filter, setFilter] = useState('All tracks');
+    [filter, setFilter] = useState('All tracks'),
+    [managing, setManaging] = useState(null);
+  const managed = managing && tracks.find((t) => t.id === managing);
   const index = useMemo(() => makeIndex(track.notes), [track.notes]);
   const { active, upcoming } = atTime(index, now, ahead);
   const focus = active.find((n) => n.id === chosenId) || active[0];
@@ -156,14 +164,14 @@ function App() {
     }, 100);
     return () => clearInterval(timer);
   }, [listening]);
-  function select(t) {
+  function select(t, show = true) {
     selectedAt.current++;
     player.load(t);
     setId(t.id);
     setA(0);
     setB(t.duration);
     setLoop(false);
-    setView('studio');
+    if (show) setView('studio');
     setError('');
     setChosenId(null);
     try {
@@ -247,6 +255,7 @@ function App() {
         view !== 'studio' ||
         dialog ||
         editNote ||
+        managing ||
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
@@ -281,7 +290,9 @@ function App() {
     player.seek(player.time);
     refresh();
   }
-  async function persist(t, isNew = false) {
+  // `before` is the version the edit started from: the open track, or the
+  // library entry being managed.
+  async function persist(t, isNew = false, before = track) {
     if (isNew) {
       // The folder watcher may have saved this song while its import dialog was open.
       if (t.folder) t = await updateTrack(t.id, current => current || t);
@@ -289,13 +300,13 @@ function App() {
       installTrack(t);
       select(t);
     } else {
-      const patch = Object.fromEntries(Object.entries(t).filter(([key, value]) => value !== track[key]));
+      const patch = Object.fromEntries(Object.entries(t).filter(([key, value]) => value !== before[key]));
       const saved = await updateTrack(t.id, current => {
-        const base = current || track;
+        const base = current || before;
         if (patch.recordings) {
           const merged = { ...base.recordings };
           for (const role of Object.keys(mixLabels)) {
-            if (patch.recordings[role] === track.recordings?.[role]) continue;
+            if (patch.recordings[role] === before.recordings?.[role]) continue;
             if (patch.recordings[role]) merged[role] = patch.recordings[role];
             else delete merged[role];
           }
@@ -304,6 +315,18 @@ function App() {
         return { ...base, ...patch };
       });
       installTrack(saved);
+    }
+  }
+  // Delete a library entry. A deleted folder song stays out of the folder
+  // watcher until it is imported again. The open song falls back to a study.
+  async function removeTrack(t) {
+    await deleteTrack(t.id);
+    if (t.folder) markRemoved(t.folder.tabId);
+    setTracks((all) => all.filter((old) => old.id !== t.id));
+    if (t.id === player.track.id) {
+      pause();
+      stopMic();
+      select(tracks.find((s) => s.id === studies[0].id) || studies[0], view === 'studio');
     }
   }
   function applyLoop(start, end, enable) {
@@ -326,7 +349,7 @@ function App() {
   }
   const visibleTracks = tracks.filter(
     (t) =>
-      (filter !== 'Imported' || !studies.some((s) => s.id === t.id)) &&
+      (filter !== 'Imported' || !isStudy(t)) &&
       (t.title + ' ' + t.artist + ' ' + t.kind).toLowerCase().includes(search.toLowerCase())
   );
   const currentTempo = track.tempos?.[Math.max(0, after(track.tempos, now) - 1)]?.bpm || track.bpm;
@@ -398,10 +421,24 @@ function App() {
                   )}
                 </p>
               </div>
-              <button className="light-btn switch-track" onClick={library}>
-                <ListMusic size={16} />
-                Change track
-              </button>
+              <div className="track-actions">
+                {!isStudy(track) && (
+                  <button
+                    className="light-btn"
+                    onClick={() => {
+                      pause();
+                      setManaging(track.id);
+                    }}
+                  >
+                    <Settings2 size={16} />
+                    Manage song
+                  </button>
+                )}
+                <button className="light-btn switch-track" onClick={library}>
+                  <ListMusic size={16} />
+                  Change track
+                </button>
+              </div>
             </div>
             <div className="workspace">
               <div className="primary-col">
@@ -697,18 +734,37 @@ function App() {
             <FolderControls watcher={watcher} />
             <div className="library-grid">
               {visibleTracks.map((t) => (
-                <button className="library-track card" key={t.id} onClick={() => select(t)}>
-                  <Artwork track={t} />
-                  <div>
-                    <span className="mini-label">{t.kind}</span>
-                    <h2>{t.title}</h2>
-                    <p>{t.artist}</p>
-                    <small>
-                      {t.bpm} BPM <i>·</i> {formatTime(t.duration)}
-                    </small>
-                  </div>
-                  <Play size={18} />
-                </button>
+                <div className="library-item" key={t.id}>
+                  <button className="library-track card" onClick={() => select(t)}>
+                    <Artwork track={t} />
+                    <div>
+                      <span className="mini-label">{t.kind}</span>
+                      <h2>{t.title}</h2>
+                      <p>{t.artist}</p>
+                      <small>
+                        {t.bpm} BPM <i>·</i> {formatTime(t.duration)}
+                        {!!t.recordings && Object.keys(t.recordings).length > 0 && (
+                          <>
+                            {' '}
+                            <i>·</i> {Object.keys(t.recordings).length} recording
+                            {Object.keys(t.recordings).length === 1 ? '' : 's'}
+                          </>
+                        )}
+                      </small>
+                    </div>
+                    <Play size={18} />
+                  </button>
+                  {!isStudy(t) && (
+                    <button
+                      className="icon-btn manage-btn"
+                      aria-label={'Manage ' + t.title}
+                      title="Manage song: tab, recordings, delete"
+                      onClick={() => setManaging(t.id)}
+                    >
+                      <Ellipsis size={18} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
             {!visibleTracks.length && (
@@ -740,6 +796,15 @@ function App() {
       )}
       {editNote && (
         <EditDialog note={editNote} track={track} close={() => setEditNote(null)} save={persist} />
+      )}
+      {managed && (
+        <ManageDialog
+          key={managed.id}
+          track={managed}
+          close={() => setManaging(null)}
+          save={(t) => persist(t, false, managed)}
+          remove={removeTrack}
+        />
       )}
     </>
   );

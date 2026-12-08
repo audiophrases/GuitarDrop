@@ -1424,3 +1424,155 @@ dialog .song-filters .seg {
     padding: 18px;
   }
 }
+
+/* Library maintenance */
+.library-item {
+  position: relative;
+  display: grid;
+}
+.library-item .library-track {
+  padding-right: 52px;
+}
+.manage-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.library-item .library-track > svg {
+  margin-top: 30px;
+}
+.track-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.track-actions .switch-track {
+  margin-left: 0;
+}
+.manage-of {
+  margin: -8px 0 6px;
+}
+.manage-section {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.manage-section h3 {
+  margin: 0;
+}
+.manage-section .field {
+  justify-self: stretch;
+}
+.manage-section .muted {
+  margin: 0;
+}
+.manage-row,
+.recording-list li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+}
+.manage-row > svg {
+  flex-shrink: 0;
+  color: #677e62;
+}
+.manage-row span,
+.recording-list .name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.manage-row b,
+.manage-row small,
+.recording-list small {
+  display: block;
+}
+.manage-row b {
+  font-size: 13px;
+}
+.manage-row small,
+.recording-list small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.manage-row.gone b,
+.recording-list .gone .name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.manage-row.new small,
+.recording-list .new small {
+  color: #3f7a4a;
+  font-weight: 650;
+}
+.recording-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+}
+.recording-list li {
+  padding: 6px 0;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+.recording-list li:first-child {
+  border-top: 0;
+}
+.recording-list .role {
+  flex: 0 0 92px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #536554;
+}
+.recording-list select {
+  flex: 0 0 auto;
+  max-width: 130px;
+  border: 1px solid #cfd5c8;
+  border-radius: 6px;
+  background: #fffefa;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.manage-section ~ .primary {
+  margin-top: 16px;
+}
+.manage-delete {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.manage-delete p {
+  margin-bottom: 10px;
+  line-height: 1.5;
+}
+.text-btn.danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #a2412a;
+}
+.confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.danger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 8px;
+  padding: 9px 14px;
+  background: #b5452a;
+  color: #fff;
+  font-weight: 650;
+  font-size: 13px;
+}
+.danger-btn:hover {
+  background: #9c3920;
+}
