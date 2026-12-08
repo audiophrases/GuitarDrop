@@ -2,13 +2,27 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, FileMusic, FolderOpen, Search, Upload } from 'lucide-react';
 import { chooseSongsFolder, folderCatalog, loadAsset } from './folderImport.js';
 import { chartAccept } from './imports.js';
-import { songsFromSelection } from './songFiles.js';
+import { showsRow, songsFromSelection } from './songFiles.js';
 import { mixLabels } from './stems.js';
+
+const FILTERS = [
+  ['all', 'All', 'Every chart in the folder'],
+  ['tab', 'Guitar tab', 'Guitar Pro, MusicXML or ASCII tab, without vocal melodies'],
+  ['complete', 'Complete', 'Guitar tab with No Guitar, Original and Guitar Only recordings']
+];
+function remembered(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+}
+function remember(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+}
 
 export function SongFolderPicker({ read, busy, audioAccept, tracks, openTrack }) {
   const [home, setHome] = useState(null), [selection, setSelection] = useState(null);
   const [error, setError] = useState(''), [indexing, setIndexing] = useState(false);
   const [query, setQuery] = useState(''), [drag, setDrag] = useState(false);
+  const [filter, setFilter] = useState(() => remembered('guitardrop-song-filter', 'all'));
+  const [hideSaved, setHideSaved] = useState(() => remembered('guitardrop-hide-saved', 'off') === 'on');
   const folderInput = useRef(), filesInput = useRef();
   useEffect(() => {
     let active = true;
@@ -68,8 +82,13 @@ export function SongFolderPicker({ read, busy, audioAccept, tracks, openTrack })
     const files = [row.score, ...new Set(Object.values(row.files))];
     read(() => selection ? files : Promise.all(files.map(file => loadAsset(file, true))), { row, fromDefault: !selection });
   }
-  const rows = (catalog?.rows || [])
+  const isSaved = row => !selection && tracks.some(track => track.id === 'folder-' + row.id);
+  const found = (catalog?.rows || [])
     .filter(row => (row.score.name + ' ' + row.directory).toLowerCase().includes(query.trim().toLowerCase()))
+    .filter(row => !(hideSaved && isSaved(row)));
+  const counts = Object.fromEntries(FILTERS.map(([key]) => [key, found.filter(row => showsRow(row, key)).length]));
+  const rows = found
+    .filter(row => showsRow(row, filter))
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.score.name.localeCompare(b.score.name));
 
   return <section className={'song-picker' + (drag ? ' drag' : '')}
@@ -89,11 +108,25 @@ export function SongFolderPicker({ read, busy, audioAccept, tracks, openTrack })
       onChange={e => { const files = [...e.target.files]; e.target.value = ''; browse(files, false); }} />
     {catalog?.warnings.map(warning => <p role="status" className="muted" key={warning}>{warning}</p>)}
     {catalog?.rows.length > 0 && <>
-      <p className="muted song-picker-help">Pick a song to import its chart and matching recordings together.</p>
+      <p className="muted song-picker-help">Click a song to add it with its recordings and start practicing.</p>
       <label className="song-search"><Search size={15} /><input type="search" aria-label="Find a song" placeholder="Find a song…" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <div className="song-filters">
+        <div className="seg" role="group" aria-label="Show songs">
+          {FILTERS.map(([key, label, hint]) =>
+            <button type="button" key={key} title={hint} aria-pressed={filter === key} className={filter === key ? 'selected' : ''}
+              onClick={() => { setFilter(key); remember('guitardrop-song-filter', key); }}>
+              {label} <small>{counts[key]}</small>
+            </button>)}
+        </div>
+        {!selection && <label className="pair-check">
+          <input type="checkbox" checked={hideSaved}
+            onChange={e => { setHideSaved(e.target.checked); remember('guitardrop-hide-saved', e.target.checked ? 'on' : 'off'); }} />
+          Hide songs in library
+        </label>}
+      </div>
       <div className="source-list" aria-label="Songs to import">
         {rows.map(row => {
-          const saved = !selection && tracks.some(track => track.id === 'folder-' + row.id);
+          const saved = isSaved(row);
           const name = row.score.name.replace(/\.[^.]+$/, '');
           const mixes = Object.keys(mixLabels).filter(role => row.files[role]).map(role => mixLabels[role]);
           return <button key={row.id} disabled={working} onClick={() => pick(row)}>
@@ -105,7 +138,7 @@ export function SongFolderPicker({ read, busy, audioAccept, tracks, openTrack })
       </div>
     </>}
     {working || !catalog ? <p className="muted" role="status">{busy ? 'Reading song…' : 'Reading folder…'}</p> :
-      !rows.length && !catalog.warnings.length && <p className="muted" role="status">{query ? 'No matching songs.' : 'No charts found. Choose a folder with Guitar Pro, MusicXML, ASCII tab or UltraStar files.'}</p>}
+      !rows.length && !catalog.warnings.length && <p className="muted" role="status">{catalog.rows.length ? 'No matching songs.' : 'No charts found. Choose a folder with Guitar Pro, MusicXML, ASCII tab or UltraStar files.'}</p>}
     {error && <p role="alert" className="error">{error}</p>}
   </section>;
 }

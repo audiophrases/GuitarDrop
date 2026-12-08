@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   AudioLines,
   Check,
+  ChevronDown,
   ChevronRight,
   FileMusic,
   Gauge,
@@ -29,6 +30,7 @@ import { atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music
 import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
 import { savedTracks, saveTrack, updateTrack } from './storage.js';
+import { switchPart } from './imports.js';
 import { automaticMix, mixLabels, selectedBacking } from './stems.js';
 import { FolderControls, useFolderLibrary } from './folderLibrary.jsx';
 import { yin } from './yin.js';
@@ -369,7 +371,8 @@ function App() {
               </div>
               <div className="track-copy">
                 <div className="eyebrow">
-                  <span className="line" /> {track.kind}
+                  <span className="line" />{' '}
+                  {track.parts?.length > 1 && track.source ? <PartSwitch track={track} save={persist} /> : track.kind}
                 </div>
                 <h1>{track.title}</h1>
                 <p>
@@ -737,6 +740,47 @@ function App() {
       )}
       {editNote && (
         <EditDialog note={editNote} track={track} close={() => setEditNote(null)} save={persist} />
+      )}
+    </>
+  );
+}
+
+// Scores with several guitar parts import their main part. This switches to
+// another part of the stored score and keeps the recordings and mix.
+function PartSwitch({ track, save }) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  return (
+    <>
+      <label className="part-switch" title="Switch to another part of this score">
+        <select
+          aria-label="Guitar part"
+          value={track.part ?? 0}
+          disabled={busy}
+          onChange={async (e) => {
+            setBusy(true);
+            setError('');
+            try {
+              await save(await switchPart(track, +e.target.value));
+            } catch (err) {
+              setError(err.message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {track.parts.map((name, i) => (
+            <option key={i} value={i}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={12} />
+      </label>
+      {error && (
+        <span role="alert" className="error">
+          {error}
+        </span>
       )}
     </>
   );

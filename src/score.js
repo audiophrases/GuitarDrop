@@ -30,6 +30,25 @@ function techniquesOf(note, beat, start, end, legatoTargets) {
   return t;
 }
 
+// Guitar Pro files often carry vocals, bass or keys on a six-line staff, so a
+// part counts as guitar by its name first, then by its instrument and staff.
+const BASS = /\bbass|\bbajo\b|\bbaixo\b/i;
+const GUITAR = /guit|gtr|gitar|chitarra/i;
+const OTHER =
+  /\b(vocals?|voices?|vox|voz|sing(?:er|ing)?|choir|lyrics?|drums?|percussion|piano|keys|keyboards?|organ|synth|strings|violins?|viola|cello|sax(?:ophone)?|trumpets?|trombone|horns?|brass|flutes?|clarinet)\b/i;
+export function isGuitarPart(name, program, staff) {
+  if (BASS.test(name)) return false;
+  if (GUITAR.test(name)) return true;
+  if (program >= 32 && program <= 39) return false;
+  if (OTHER.test(name)) return false;
+  return (staff.tuning.length === 6 && staff.showTablature) || (program >= 24 && program <= 31);
+}
+const noteCount = (staff) =>
+  staff.bars.reduce(
+    (sum, bar) => sum + bar.voices.reduce((v, voice) => v + voice.beats.reduce((n, beat) => n + beat.notes.length, 0), 0),
+    0
+  );
+
 export function readScore(bytes, filename) {
   let score;
   try {
@@ -65,10 +84,12 @@ export function readScore(bytes, filename) {
     for (const staff of track.staves) {
       if (staff.isPercussion || (staff.tuning.length && staff.tuning.length !== 6)) continue;
       const name =
-        (track.name || 'Part ' + (track.index + 1)) +
+        (track.name.trim() || 'Part ' + (track.index + 1)) +
         (track.staves.length > 1 ? ' · staff ' + (staff.index + 1) : '');
       parts.push({
         name,
+        guitar: isGuitarPart(track.name, track.playbackInfo.program, staff),
+        notes: noteCount(staff),
         build() {
           const tuning = staff.tuning.length ? staff.tuning.map((n) => n + staff.capo) : STANDARD;
           const notes = [];
@@ -128,5 +149,11 @@ export function readScore(bytes, filename) {
     }
   }
   if (!parts.length) throw Error('This score has no six-string guitar or pitched notation part.');
-  return { title, artist: score.artist, parts };
+  // Offer only the guitar parts when there are any. A melody-only score keeps
+  // its pitched parts, which get suggested guitar positions.
+  const guitars = parts.filter((p) => p.guitar);
+  const offered = guitars.length ? guitars : parts;
+  // The part with the most notes is usually the one to learn first.
+  const main = offered.reduce((best, p, i) => (p.notes > offered[best].notes ? i : best), 0);
+  return { title, artist: score.artist, parts: offered, main };
 }

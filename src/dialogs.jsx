@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, FileMusic, Music2 } from 'lucide-react';
-import { readImport } from './imports.js';
+import { X, FileMusic } from 'lucide-react';
+import { partFields, readImport } from './imports.js';
 import { FINGERS, noteName, stringChoices } from './music.js';
 import { SonghavenPicker } from './songhaven.jsx';
 import { SongFolderPicker } from './songFolderPicker.jsx';
 import { folderIdentity } from './folderImport.js';
-import { automaticMix, mixLabels, selectedBacking } from './stems.js';
+import { selectedBacking } from './stems.js';
 
 export function Dialog({ title, children, close }) {
   const ref = useRef(null);
@@ -40,14 +40,35 @@ export function Dialog({ title, children, close }) {
 export const audioAccept = 'audio/*,.wav,.mp3,.flac,.ogg,.m4a,.webm,.aac,.opus,.mp4';
 export function ImportDialog({ close, save, initialJob, tracks, openTrack }) {
   const [parsed, setParsed] = useState(null),
-    [part, setPart] = useState(0),
     [title, setTitle] = useState(''),
     [bpm, setBpm] = useState(90);
-  const [mix, setMix] = useState('auto'),
-    [error, setError] = useState(''),
+  const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const [mode, setMode] = useState(initialJob ? 'songhaven' : 'folder'),
     [paste, setPaste] = useState('');
+  // Save a read song with its main part and the automatic mix, then open it.
+  // The part and the mix can be changed later in the player.
+  async function add(song, name = song.title, tempo = 90) {
+    const part = song.main;
+    const { artist, ...fields } = partFields(song, part, tempo);
+    const row = song.sourceRow;
+    const folder = row && { tabId: row.id, name: row.score.name, scoreId: row.score.id,
+      identity: { title: song.title, artist: song.artist }, part, partName: song.parts[part].name,
+      jobId: null, stamps: Object.fromEntries(Object.entries(row.files).map(([role, file]) => [role, file.id])) };
+    await save({
+      ...fields,
+      id: folder ? 'folder-' + row.id : crypto.randomUUID(),
+      title: name.trim() || song.title,
+      artist: artist || song.artist || 'Imported track',
+      art: 'import',
+      recordings: song.recordings,
+      mix: 'auto',
+      lyrics: song.lyrics,
+      backing: selectedBacking(song.recordings),
+      ...(folder && { folder })
+    });
+    close();
+  }
   async function read(source, { artist, row, fromDefault } = {}) {
     if (busy) return;
     setError('');
@@ -57,11 +78,13 @@ export function ImportDialog({ close, save, initialJob, tracks, openTrack }) {
       const result = await readImport(files);
       const identity = row ? folderIdentity(result, row.score.name) :
         { title: result.title, artist: result.artist || artist };
-      setParsed({ ...result, ...identity, sourceRow: fromDefault ? row : null });
-      setPart(0);
-      setMix('auto');
-      setBpm(90);
-      setTitle(identity.title);
+      const song = { ...result, ...identity, sourceRow: fromDefault ? row : null };
+      // ASCII tab has no tempo of its own, so only it asks a question first.
+      if (song.ascii) {
+        setParsed(song);
+        setBpm(90);
+        setTitle(identity.title);
+      } else await add(song);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -74,24 +97,7 @@ export function ImportDialog({ close, save, initialJob, tracks, openTrack }) {
     setBusy(true);
     setError('');
     try {
-      const track = parsed.parts[part].build(Number(bpm));
-      const row = parsed.sourceRow;
-      const folder = row && { tabId: row.id, name: row.score.name, scoreId: row.score.id,
-        identity: { title: parsed.title, artist: parsed.artist }, part, partName: parsed.parts[part].name,
-        jobId: null, stamps: Object.fromEntries(Object.entries(row.files).map(([role, file]) => [role, file.id])) };
-      await save({
-        ...track,
-        id: folder ? 'folder-' + row.id : crypto.randomUUID(),
-        title: title.trim() || parsed.title,
-        artist: track.artist || parsed.artist || 'Imported track',
-        art: 'import',
-        recordings: parsed.recordings,
-        mix,
-        lyrics: parsed.lyrics,
-        backing: selectedBacking(parsed.recordings, mix),
-        ...(folder && { folder })
-      });
-      close();
+      await add(parsed, title, Number(bpm));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -143,63 +149,18 @@ export function ImportDialog({ close, save, initialJob, tracks, openTrack }) {
             Track title
             <input value={title} required onChange={(e) => setTitle(e.target.value)} />
           </label>
-          {parsed.parts.length > 1 && (
-            <label className="field">
-              Instrument or voice
-              <select value={part} onChange={(e) => setPart(+e.target.value)}>
-                {parsed.parts.map((p, i) => (
-                  <option key={i} value={i}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {!!parsed.parts[part].octaves && (
-            <p className="muted">
-              Guitar arrangement shifts the melody {Math.abs(parsed.parts[part].octaves)} octave(s){' '}
-              {parsed.parts[part].octaves > 0 ? 'up' : 'down'} to fit the neck.
-            </p>
-          )}
-          {parsed.ascii && (
-            <>
-              <label className="field">
-                Tempo (BPM)
-                <input
-                  type="number"
-                  min="20"
-                  max="400"
-                  value={bpm}
-                  required
-                  onChange={(e) => setBpm(e.target.value)}
-                />
-              </label>
-              <p className="muted">Each bar spans four beats. Spacing sets the approximate rhythm.</p>
-            </>
-          )}
-          {Object.keys(parsed.recordings).length > 0 && <label className="field">
-            Practice mix
-            <select value={mix} onChange={e => setMix(e.target.value)}>
-              <option value="auto">Automatic ({mixLabels[automaticMix(parsed.recordings)] || 'Guitar guide'})</option>
-              {Object.entries(mixLabels).filter(([role]) => parsed.recordings[role]).map(([role, label]) =>
-                <option key={role} value={role}>{label}</option>)}
-            </select>
-          </label>}
           <label className="field">
-            <span className="file-pick">
-              <Music2 size={16} />
-              {parsed.recordings.custom?.name || 'Attach recording'}
-              <input
-                type="file"
-                aria-label="Import backing track"
-                accept={audioAccept}
-                onChange={e => {
-                  const custom = e.target.files[0];
-                  if (custom) { setParsed({ ...parsed, recordings: { ...parsed.recordings, custom } }); setMix('custom'); }
-                }}
-              />
-            </span>
+            Tempo (BPM)
+            <input
+              type="number"
+              min="20"
+              max="400"
+              value={bpm}
+              required
+              onChange={(e) => setBpm(e.target.value)}
+            />
           </label>
+          <p className="muted">Each bar spans four beats. Spacing sets the approximate rhythm.</p>
           <button className="primary full" disabled={busy}>
             <FileMusic size={17} />
             {busy ? 'Saving…' : 'Add to library'}

@@ -50,6 +50,12 @@ export async function songsInDirectory(entries, readHeader) {
   });
 }
 
+// Song list filters: every chart, guitar tabs only, or complete songs whose
+// tab comes with the No Guitar, Original and Guitar Only recordings.
+const COMPLETE = ['noGuitar', 'audio', 'guitar'];
+export const showsRow = (row, filter) =>
+  filter === 'all' || (row.kind === 'Guitar tab' && (filter === 'tab' || COMPLETE.every(role => row.files[role])));
+
 export async function songsFromSelection(files) {
   const directories = new Map();
   for (const file of files) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { aheadOpacity, aheadSteps, arrange, atTime, makeIndex } from '../src/music.js';
-import { parseAscii, readImport, ultraStar } from '../src/imports.js';
+import { parseAscii, partFields, readImport, switchPart, ultraStar } from '../src/imports.js';
 import { yin } from '../src/yin.js';
 import { guideOn, Player } from '../src/player.js';
 import { studies } from '../src/studies.js';
@@ -182,4 +182,55 @@ test('the microphone detector resolves low E and rejects silence', () => {
   );
   assert.ok(Math.abs(yin(samples, 48000).freq - 82.4069) < 0.5);
   assert.equal(yin(new Float32Array(2048), 48000), null);
+});
+
+// A Guitar Pro file with vocals, bass and three guitars, as many downloaded tabs have.
+const band = String.raw`\title "Song"
+\track "Singer - Vocals"
+\staff {score}
+\instrument 66
+:4 c4 d4 e4 f4 |
+\track "Rhythm Guitar"
+\staff {score tabs}
+\instrument 25
+:4 0.6 2.5 2.4 1.3 | 0.6 2.5 2.4 1.3 |
+\track "Lead Guitar"
+\staff {tabs}
+\instrument 27
+:4 5.1 7.1 r r |
+\track "Acoustic Bass"
+\staff {tabs}
+\instrument 32
+\tuning (E4 B3 G3 D3 A2 E2)
+:4 0.6 r r r |
+\track "Pista 4"
+\staff {tabs}
+\instrument 24
+:4 3.2 r r r |`;
+
+test('scores offer only their guitar parts and start on the one with the most notes', () => {
+  const read = readScore(new exporter.Gp7Exporter().export(importer.ScoreLoader.loadAlphaTex(band)), 'Song');
+  assert.deepEqual(read.parts.map((p) => p.name), ['Rhythm Guitar', 'Lead Guitar', 'Pista 4']);
+  assert.equal(read.main, 0);
+  // A melody-only score keeps its pitched part.
+  const melody = readScore(new exporter.Gp7Exporter().export(importer.ScoreLoader.loadAlphaTex(String.raw`\track "Voice"
+\staff {score}
+:4 c4 d4 e4 f4 |`)), 'Melody');
+  assert.deepEqual(melody.parts.map((p) => p.name), ['Voice']);
+});
+
+test('a saved track switches to another part of its stored score and keeps its recordings', async () => {
+  const source = new File([new exporter.Gp7Exporter().export(importer.ScoreLoader.loadAlphaTex(band))], 'Band - Song.gp');
+  const read = await readImport([source, new File(['x'], 'Band - Song (No Guitar).mp3')]);
+  assert.equal(read.source, source);
+  const track = {
+    id: 'folder-x', title: 'My title', artist: 'Band', recordings: read.recordings, mix: 'auto', offset: 0.5,
+    ...partFields(read, read.main, 90),
+    folder: { part: 0, partName: 'Rhythm Guitar' }
+  };
+  assert.deepEqual([track.kind, track.part, track.parts.length, track.notes.length], ['Rhythm Guitar', 0, 3, 8]);
+  const lead = await switchPart(track, 1);
+  assert.deepEqual([lead.kind, lead.part, lead.notes.map((n) => n.fret)], ['Lead Guitar', 1, [5, 7]]);
+  assert.deepEqual([lead.title, lead.recordings, lead.offset, lead.source], ['My title', track.recordings, 0.5, source]);
+  assert.deepEqual(lead.folder, { part: 1, partName: 'Lead Guitar' });
 });

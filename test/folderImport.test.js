@@ -9,7 +9,7 @@ import { localLibrary } from '../server/songhaven.js';
 import { FolderImporter } from '../src/folderImport.js';
 import { readImport } from '../src/imports.js';
 import { readLyrics } from '../src/lyrics.js';
-import { songsFromSelection } from '../src/songFiles.js';
+import { showsRow, songsFromSelection } from '../src/songFiles.js';
 
 const karaoke = '#TITLE:Song (Live)\n#ARTIST:Band\n#BPM:120\n#GAP:500\n#MP3:take.mp3\n: 0 4 2 Hello\nE';
 function guitarPro() {
@@ -221,12 +221,12 @@ test('the browser folder picker pairs the score, original and guitar mixes withi
   assert.equal(live.files.audio.name, 'take.mp3');
 });
 
-test('multi-part scores wait for one choice and reuse the part by name on revision', async () => {
+test('multi-part scores start on their main part, keep a switched part by name, and ask when it disappears', async () => {
   const tracks = new Map(), choices = new Map();
-  let names = ['Lead', 'Rhythm'];
+  let names = ['Lead', 'Rhythm', 'Solo'];
   const scanner = new FolderImporter({
     load: async () => new File(['tab'], 'Band - Song.gp'),
-    read: async () => ({ artist: 'Band', title: 'Song', parts: names.map(name => ({
+    read: async () => ({ artist: 'Band', title: 'Song', main: 2, parts: names.map(name => ({
       name, build: () => ({ notes: [], kind: name })
     })) })
   });
@@ -238,13 +238,32 @@ test('multi-part scores wait for one choice and reuse the part by name on revisi
     return saved;
   });
   await scan();
-  assert.deepEqual((await scan()).pending[0].parts, names);
-  assert.equal(tracks.size, 0);
-  choices.set('tab', { scoreId: 'one', part: 1 });
-  assert.equal((await scan()).changed[0].kind, 'Rhythm');
-  names = ['Rhythm', 'Lead'];
+  const first = (await scan()).changed[0];
+  assert.equal(first.kind, 'Solo');
+  assert.deepEqual([first.part, first.parts, first.folder.partName], [2, names, 'Solo']);
+  // The player switched to Rhythm. A revised score keeps it at its new place.
+  tracks.set('folder-tab', { ...first, kind: 'Rhythm', part: 1, folder: { ...first.folder, part: 1, partName: 'Rhythm' } });
+  names = ['Rhythm', 'Lead', 'Solo'];
   score.id = 'two';
   await scan();
-  assert.equal((await scan()).changed[0].kind, 'Rhythm');
+  const revised = (await scan()).changed[0];
+  assert.deepEqual([revised.kind, revised.part, revised.folder.partName], ['Rhythm', 0, 'Rhythm']);
+  names = ['Lead', 'Solo'];
+  score.id = 'three';
+  await scan();
+  assert.deepEqual((await scan()).pending[0].parts, names);
+  choices.set('tab', { scoreId: 'three', part: 0 });
+  assert.equal((await scan()).changed[0].kind, 'Lead');
   assert.equal(tracks.size, 1);
+});
+
+test('song filters: guitar tabs, and complete songs with No Guitar, Original and Guitar Only', () => {
+  const row = (kind, ...roles) => ({ kind, files: Object.fromEntries(roles.map(role => [role, {}])) });
+  const complete = row('Guitar tab', 'noGuitar', 'audio', 'guitar', 'karaoke');
+  const partial = row('Guitar tab', 'noGuitar', 'audio');
+  const melody = row('Vocal melody', 'noGuitar', 'audio', 'guitar');
+  const shown = filter => [complete, partial, melody].filter(r => showsRow(r, filter));
+  assert.deepEqual(shown('all'), [complete, partial, melody]);
+  assert.deepEqual(shown('tab'), [complete, partial]);
+  assert.deepEqual(shown('complete'), [complete]);
 });

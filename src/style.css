@@ -260,6 +260,46 @@ main {
 .eyebrow {
   color: var(--accent);
 }
+.part-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.part-switch select {
+  appearance: none;
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+  border: 1px solid #bc4f2940;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  padding: 3px 22px 3px 7px;
+  cursor: pointer;
+}
+.part-switch select:hover,
+.part-switch select:focus-visible {
+  border-color: var(--accent);
+}
+.part-switch select option {
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+.part-switch svg {
+  position: absolute;
+  right: 6px;
+  pointer-events: none;
+}
+.eyebrow .error {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+}
 .line {
   height: 2px;
   width: 19px;
@@ -1006,6 +1046,30 @@ dialog .seg {
   border: 0;
   background: transparent;
   padding: 9px 0;
+}
+.song-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 6px;
+  margin: 8px 0 10px;
+}
+dialog .song-filters .seg {
+  margin: 0;
+}
+.song-filters .seg button {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.song-filters .seg small {
+  color: var(--muted);
+  font-weight: 500;
+  margin-left: 2px;
+}
+.song-filters .pair-check {
+  margin: 0;
+  color: var(--muted);
 }
 .song-picker.drag {
   outline: 2px dashed #677e62;

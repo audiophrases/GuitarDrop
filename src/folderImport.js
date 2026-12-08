@@ -1,5 +1,5 @@
 import { chartMatches, matchingTrack } from '../server/chartMatching.js';
-import { readImport } from './imports.js';
+import { partFields, readImport } from './imports.js';
 import { readLyrics } from './lyrics.js';
 import { selectedBacking } from './stems.js';
 
@@ -80,7 +80,10 @@ export class FolderImporter {
             this.scores.set(tab.score.id, parsed);
           }
           who = folderIdentity(parsed, name);
-          part = parsed.parts.length === 1 ? 0 : parsed.parts.findIndex(p => p.name === source?.partName);
+          // A revised score keeps the chosen part by name. A new one starts on
+          // its main part, which the player can switch.
+          part = parsed.parts.length === 1 ? 0 : source?.partName ?
+            parsed.parts.findIndex(p => p.name === source.partName) : parsed.main ?? 0;
           if (choice.scoreId === tab.score.id && Number.isInteger(choice.part)) part = choice.part;
           if (!parsed.parts[part]) {
             row.parts = parsed.parts.map(p => p.name);
@@ -104,7 +107,7 @@ export class FolderImporter {
         if (Object.values(files).some(f => !previous.has(f.id))) continue;
         let arrangement;
         if (parsed) {
-          try { arrangement = parsed.parts[part].build(90); }
+          try { arrangement = partFields(parsed, part, 90); }
           catch (error) {
             if (parsed.parts.length > 1) {
               choices.delete(tab.id);

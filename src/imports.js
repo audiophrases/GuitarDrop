@@ -206,5 +206,25 @@ export async function readImport(files) {
   const lyrics = companion ? await readLyrics(companion) : /\.txt$/i.test(file.name) && !result.ascii ? await readLyrics(file) : null;
   const roles = selectAudioFiles(files, { ...result, ...lyrics?.meta });
   const recordings = Object.fromEntries(Object.entries(roles).filter(([, f]) => f));
-  return { ...result, recordings, backing: selectedBacking(recordings), lyrics };
+  // The score file stays with the track so another part can be built later.
+  return { main: 0, ...result, source: file, recordings, backing: selectedBacking(recordings), lyrics };
+}
+
+// The track fields that come from one part of a read score. The title is left
+// to the caller, which may take it from the filename.
+export function partFields(parsed, part, bpm) {
+  const { title, ...arrangement } = parsed.parts[part].build(bpm);
+  return { ...arrangement, part, parts: parsed.parts.map((p) => p.name), source: parsed.source };
+}
+// Rebuild a saved track from another part of its stored score. Recordings,
+// mix, lyrics and offset stay; fingering edits belong to the old part.
+export async function switchPart(track, part) {
+  const parsed = await readImport([track.source]);
+  if (!parsed.parts[part]) throw Error('This part is no longer in the score.');
+  const { artist, ...fields } = partFields(parsed, part, track.bpm);
+  return {
+    ...track,
+    ...fields,
+    ...(track.folder && { folder: { ...track.folder, part, partName: parsed.parts[part].name } })
+  };
 }
