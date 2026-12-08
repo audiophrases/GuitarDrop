@@ -141,7 +141,8 @@ export class FolderImporter {
           const mix = current?.mix || 'auto';
           const score = current?.folder?.scoreId === folder.scoreId ? null : arrangement;
           const title = sameSong && current.title !== source.identity.title ? current.title : who.title;
-          return { ...current, ...score, id, art: 'import', title, artist: who.artist || job?.artist || 'Imported track',
+          return { ...current, ...score, id, art: 'import', added: current?.added ?? Date.now(), title,
+            artist: who.artist || job?.artist || 'Imported track',
             recordings, mix, backing: selectedBacking(recordings, mix), lyrics: lyrics ?? (switched ? null : current?.lyrics),
             folder };
         });

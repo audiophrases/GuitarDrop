@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, ChevronDown, ListMusic } from 'lucide-react';
-import { after, aheadOpacity, aheadSteps, atTime, noteName, clamp } from './music.js';
+import { after, AHEAD_CHOICES, aheadOpacity, aheadSteps, atTime, noteName, clamp } from './music.js';
 import {
   bendAt,
   bendSide,
@@ -352,7 +352,7 @@ export function Fretboard({ track, index, time, clock, running, ahead, setAhead 
         </h2>
         <label className="ahead">
           <select aria-label="Look-ahead notes" value={ahead} onChange={(e) => setAhead(+e.target.value)}>
-            {[0, 1, 2, 3, 4, 6].map((n) => (
+            {AHEAD_CHOICES.map((n) => (
               <option key={n} value={n}>
                 {n ? n + ' notes ahead' : 'Look-ahead off'}
               </option>

@@ -45,6 +45,24 @@ GuitarDrop pairs the score with a completed SongHaven recording by artist and ti
 | Songhaven export | Select the Audio + TXT files together. UltraStar pitches become a guitar arrangement of the vocal melody. A duet opens on the first voice; switch voices above the title. A whole-octave shift is shown if needed to fit the guitar. |
 | GuitarDrop Studio | Double-click **guitardrop-studio.bat**. Under **Watch the Songhaven folder**, choose your songs folder. Approve the songs to process and keep Studio open. It writes **(Guitar)** and **(No Guitar)** beside each original. GuitarDrop’s library watcher picks up both. A song starts on its original. Choose **No Guitar** under the play button to play the part yourself, and GuitarDrop remembers that choice for the song. |
 
+## Find songs in the library
+
+- **Show** filters the library: songs with a guitar tab, vocal melodies only, complete songs (a tab with the No Guitar, Original and Guitar Only recordings), songs missing a No Guitar mix, songs without recordings, imported songs or built-in ones. Each choice shows how many songs it keeps, counted within your search.
+- **Sort by** orders songs by when you last opened or added them, by title, artist, tempo or length. The button next to it reverses the order, for example **A to Z** to **Z to A**. Songs imported before this order existed have no date added and sort last.
+- The browser remembers the filter and the order.
+
+### Delete several songs
+
+Click **Select**, or Ctrl-click (Cmd-click on a Mac) or Shift-click a song. While selecting:
+
+- A click picks or unpicks one song.
+- Shift-click picks every song from the last one you clicked to this one. Shift-click a picked song to unpick that range instead.
+- Ctrl+A (Cmd+A) picks every song shown. **Clear** unpicks them all.
+- **Delete** in the bar, or the Delete key, asks once for all the picked songs. Deleted songs follow the same rules as **Delete from library** below.
+- **Done** or Escape stops selecting.
+
+Only the songs shown are acted on, so a filter or search never deletes a song you can't see.
+
 ## Manage your library
 
 Every song has a **⋯** button on its library card and a **Manage song** button above its fretboard, the five built-in studies included. Changes apply when you click **Save changes**.
@@ -59,6 +77,7 @@ Every song has a **⋯** button on its library card and a **Manage song** button
 
 - Press **Space** to play or pause and **← / →** to step between note onsets. Click a number in the scrolling tab to seek.
 - **Play along with**, under the play button, switches the recording: **Original**, **No Guitar**, **Guitar Only**, **Karaoke**, **Vocals** or **Off** for the synthesized guide alone. Press **R** to step through them. The switch keeps your place in the song and doesn't stop the music. Songs start on the original, and the browser remembers the recording you pick for each song.
+- The menu above the fretboard sets how many notes ahead it shows, or turns the look-ahead off. The browser remembers it between sessions.
 - Set playback speed from 25% to 150%. The guide keeps its pitch and the backing recording uses browser pitch preservation.
 - Turn on **Loop section**, enter the start and end in original recording seconds, then click the checkmark.
 - Open the pencil in **Hand guide** to change a finger or move a note to another string at the same pitch. For chords, select the note to edit first.

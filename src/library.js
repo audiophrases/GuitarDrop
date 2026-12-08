@@ -1,7 +1,9 @@
 // Library maintenance: replace a song's tab, add or remove its recordings,
 // and remember deleted folder songs so the folder watcher leaves them out.
+// Also the Library's filters, sort orders and range selection.
 import { partFields } from './imports.js';
 import { describeFile, selectedBacking } from './stems.js';
+import { readPref, writePref } from './prefs.js';
 
 // Fields that come from the chart rather than from the library entry.
 const CHART = ['kind', 'bpm', 'tempos', 'capo', 'octaves', 'key', 'notes', 'tuning', 'duration', 'part', 'parts', 'source'];
@@ -73,3 +75,71 @@ export function hideStudy(id) {
   writeSet(HIDDEN, set);
 }
 export const restoreStudies = () => writeSet(HIDDEN, new Set());
+
+// Library filters. `builtIn` says whether the song ships with the app.
+const has = (track, role) => !!recordingsOf(track)[role];
+const isTab = (track) => track.kind !== 'Vocal melody';
+const COMPLETE = ['noGuitar', 'audio', 'guitar'];
+export const LIBRARY_FILTERS = [
+  { key: 'all', label: 'All songs', test: () => true },
+  { key: 'tab', label: 'Has guitar tab', test: isTab },
+  { key: 'melody', label: 'Vocal melody only', test: (t) => !isTab(t) },
+  { key: 'complete', label: 'Complete: tab + 3 mixes', test: (t) => isTab(t) && COMPLETE.every((role) => has(t, role)) },
+  { key: 'noMix', label: 'Missing No Guitar mix', test: (t) => !has(t, 'noGuitar') },
+  { key: 'silent', label: 'No recordings', test: (t) => !Object.keys(recordingsOf(t)).length },
+  { key: 'imported', label: 'Imported', test: (t, builtIn) => !builtIn },
+  { key: 'builtIn', label: 'Built-in', test: (t, builtIn) => builtIn }
+];
+
+// Sort orders, each with its two directions. Ties go by title.
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const text = (key) => (a, b) => collator.compare(a[key] || '', b[key] || '');
+const number = (read) => (a, b) => read(a) - read(b);
+export const LIBRARY_SORTS = [
+  { key: 'opened', label: 'Last opened', ways: ['Newest first', 'Oldest first'] },
+  { key: 'added', label: 'Date added', ways: ['Newest first', 'Oldest first'] },
+  { key: 'title', label: 'Title', ways: ['A to Z', 'Z to A'] },
+  { key: 'artist', label: 'Artist', ways: ['A to Z', 'Z to A'] },
+  { key: 'tempo', label: 'Tempo', ways: ['Slowest first', 'Fastest first'] },
+  { key: 'length', label: 'Length', ways: ['Shortest first', 'Longest first'] }
+];
+export function sortTracks(list, by, reversed = false, opened = {}) {
+  const compare = {
+    opened: number((t) => -(opened[t.id] || 0)),
+    added: number((t) => -(t.added || 0)),
+    title: text('title'),
+    artist: text('artist'),
+    tempo: number((t) => t.bpm || 0),
+    length: number((t) => t.duration || 0)
+  }[by];
+  const sign = reversed ? -1 : 1;
+  return [...list].sort((a, b) => (compare ? sign * compare(a, b) : 0) || text('title')(a, b));
+}
+
+// Shift-click selection: the songs from the anchor to the clicked one all
+// take the clicked song's new state, so a range can be selected or cleared.
+export function selectRange(selected, ids, anchor, target) {
+  const next = new Set(selected);
+  const on = !selected.has(target);
+  const from = ids.indexOf(anchor),
+    to = ids.indexOf(target);
+  const span = from < 0 || to < 0 ? [target] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+  for (const id of span) on ? next.add(id) : next.delete(id);
+  return next;
+}
+
+// When each song was last opened, for the Last opened order.
+const OPENED = 'guitardrop-opened';
+export function openedTimes() {
+  try {
+    const times = JSON.parse(readPref(OPENED, '{}'));
+    return times && typeof times === 'object' ? times : {};
+  } catch {
+    return {};
+  }
+}
+export function noteOpened(id, at = Date.now()) {
+  const times = { ...openedTimes(), [id]: at };
+  writePref(OPENED, JSON.stringify(times));
+  return times;
+}

@@ -20,7 +20,7 @@ async function transaction(mode, action) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('tracks', mode);
     const req = action(tx.objectStore('tracks'));
-    tx.oncomplete = () => resolve(req.result);
+    tx.oncomplete = () => resolve(req?.result);
     tx.onabort = tx.onerror = () => reject(tx.error || req.error);
   });
 }
@@ -35,7 +35,9 @@ function stored(track) {
 }
 export const savedTracks = async () => (await transaction('readonly', s => s.getAll())).map(playable);
 export const saveTrack = track => transaction('readwrite', s => s.put(stored(track)));
-export const deleteTrack = id => transaction('readwrite', s => s.delete(id));
+// Several songs go in one transaction, so a batch delete is all or nothing.
+export const deleteTracks = ids => transaction('readwrite', s => ids.map(id => s.delete(id)).at(-1));
+export const deleteTrack = id => deleteTracks([id]);
 
 // Read and merge in one transaction so a late mix and a fingering edit coexist.
 export async function updateTrack(id, apply) {

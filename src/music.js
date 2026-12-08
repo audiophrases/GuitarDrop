@@ -126,6 +126,8 @@ export function makeIndex(notes) {
   const onsets = [...new Set(notes.map((n) => n.start))];
   return { notes, ends, onsets };
 }
+// The look-ahead choices on the fretboard, remembered between sessions.
+export const AHEAD_CHOICES = [0, 1, 2, 3, 4, 6];
 export function atTime(index, time, ahead = 3) {
   const { notes, ends } = index;
   const next = after(notes, time);

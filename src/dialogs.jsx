@@ -68,6 +68,7 @@ export function ImportDialog({ close, save, initialJob, tracks, openTrack }) {
       mix: 'auto',
       lyrics: song.lyrics,
       backing: selectedBacking(song.recordings),
+      added: Date.now(),
       ...(folder && { folder })
     });
     close();

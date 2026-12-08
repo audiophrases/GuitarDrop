@@ -1611,3 +1611,136 @@ dialog .song-filters .seg {
   margin-top: 18px;
   text-align: center;
 }
+
+/* Library filter, order and selection */
+.library-tools {
+  flex-wrap: wrap;
+}
+.library-order,
+.library-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.library-find {
+  flex: 1;
+  justify-content: flex-end;
+}
+.library-tools .library-find input {
+  flex: 0 1 280px;
+  min-width: 0;
+  max-width: none;
+}
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid #cdd1c5;
+  background: #fbfaf6;
+  border-radius: 8px;
+}
+.pick > span {
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pick select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 9px 30px 9px 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pick svg {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+.order-btn {
+  padding: 9px 12px;
+  white-space: nowrap;
+}
+.select-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin: -8px 0 18px;
+  padding: 9px 10px 9px 16px;
+  border-radius: 10px;
+  background: #27382f;
+  color: #fff;
+  box-shadow: 0 6px 18px #25332d33;
+}
+.select-count {
+  font-size: 14px;
+}
+.select-hint {
+  margin-right: auto;
+  color: #b8c5b3;
+  font-size: 12px;
+}
+.select-bar .text-btn {
+  color: #f0f3ea;
+  font-size: 13px;
+}
+.select-bar .danger-btn,
+.select-bar .light-btn {
+  padding: 7px 13px;
+}
+.select-bar .light-btn {
+  color: var(--ink);
+}
+.library-grid.selecting .library-track {
+  user-select: none;
+}
+.pick-mark {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #aab3a5;
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+}
+.library-item.chosen .library-track {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: #fdf4ee;
+}
+.library-item.chosen .pick-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.batch-list {
+  margin: 10px 0 14px;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+.batch-list span {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .library-find {
+    justify-content: flex-start;
+  }
+  .library-tools .library-find input {
+    flex: 1 1 200px;
+  }
+  .select-hint {
+    display: none;
+  }
+}

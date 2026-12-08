@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  ArrowDownUp,
   AudioLines,
   Check,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   Hand as HandIcon,
   Headphones,
   Library,
+  ListChecks,
   ListMusic,
   Mic,
   Music2,
@@ -22,19 +24,32 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Trash2,
   Upload,
   Volume2,
   Waves,
   X
 } from 'lucide-react';
 import { studies } from './studies.js';
-import { atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
+import { AHEAD_CHOICES, atTime, after, FINGERS, formatTime, makeIndex, noteName } from './music.js';
 import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
-import { deleteTrack, savedTracks, saveTrack, updateTrack } from './storage.js';
+import { deleteTracks, savedTracks, saveTrack, updateTrack } from './storage.js';
 import { switchPart } from './imports.js';
-import { hiddenStudies, hideStudy, markRemoved, restoreStudies } from './library.js';
-import { ManageDialog } from './manage.jsx';
+import {
+  hiddenStudies,
+  hideStudy,
+  LIBRARY_FILTERS,
+  LIBRARY_SORTS,
+  markRemoved,
+  noteOpened,
+  openedTimes,
+  restoreStudies,
+  selectRange,
+  sortTracks
+} from './library.js';
+import { readPref, writePref } from './prefs.js';
+import { BatchDeleteDialog, ManageDialog } from './manage.jsx';
 import { automaticMix, MIX_ORDER, mixLabels, selectedBacking } from './stems.js';
 import { FolderControls, useFolderLibrary } from './folderLibrary.jsx';
 import { yin } from './yin.js';
@@ -56,6 +71,23 @@ const MIX_HINTS = {
   none: 'No recording. The synthesized guide plays the notes'
 };
 const speedText = (n) => Number(n.toFixed(2)) + '×';
+// State kept in this browser between sessions. `parse` turns the stored text,
+// or null when there is none, into a valid value.
+function useStored(key, parse) {
+  const [value, setValue] = useState(() => parse(readPref(key, null)));
+  const store = (next) => {
+    setValue(next);
+    writePref(key, next);
+  };
+  return [value, store];
+}
+const oneOf = (keys, fallback) => (raw) => (keys.includes(raw) ? raw : fallback);
+const readAhead = (raw) => (raw !== null && AHEAD_CHOICES.includes(Number(raw)) ? Number(raw) : 3);
+const toggled = (set, id) => {
+  const next = new Set(set);
+  next.has(id) ? next.delete(id) : next.add(id);
+  return next;
+};
 function Artwork({ track }) {
   return (
     <div className={'artwork ' + track.art} aria-hidden="true">
@@ -100,7 +132,7 @@ function App() {
   const [now, setNow] = useState(0),
     [running, setRunning] = useState(false),
     [speed, setSpeed] = useState(1),
-    [ahead, setAhead] = useState(3);
+    [ahead, setAhead] = useStored('guitardrop-ahead', readAhead);
   const [loop, setLoop] = useState(false),
     [a, setA] = useState(0),
     [b, setB] = useState(track.duration);
@@ -113,8 +145,17 @@ function App() {
   const mic = useRef(null),
     micGeneration = useRef(0);
   const [search, setSearch] = useState(''),
-    [filter, setFilter] = useState('All tracks'),
     [managing, setManaging] = useState(null);
+  // Library filter and order, remembered in this browser.
+  const [show, setShow] = useStored('guitardrop-library-show', oneOf(LIBRARY_FILTERS.map((f) => f.key), 'all')),
+    [sort, setSort] = useStored('guitardrop-library-sort', oneOf(LIBRARY_SORTS.map((o) => o.key), 'opened')),
+    [reversed, setReversed] = useStored('guitardrop-library-reversed', (raw) => raw === 'true'),
+    [opened, setOpened] = useState(openedTimes);
+  // Selecting songs in the Library to delete them together.
+  const [selecting, setSelecting] = useState(false),
+    [selected, setSelected] = useState(() => new Set()),
+    [anchor, setAnchor] = useState(null),
+    [deleting, setDeleting] = useState(null);
   const managed = managing && tracks.find((t) => t.id === managing);
   // The recordings to play along with, Original first, and the one playing now.
   const mixChoices = track.recordings ? [...MIX_ORDER.filter((r) => track.recordings[r]), 'none'] : [];
@@ -196,9 +237,8 @@ function App() {
     if (show) setView('studio');
     setError('');
     setChosenId(null);
-    try {
-      localStorage.setItem('guitardrop-current', t.id);
-    } catch {}
+    writePref('guitardrop-current', t.id);
+    setOpened(noteOpened(t.id));
     refresh();
   }
   useEffect(() => {
@@ -274,6 +314,7 @@ function App() {
   function library() {
     pause();
     stopMic();
+    endSelecting();
     setView('library');
   }
   useEffect(() => {
@@ -364,22 +405,70 @@ function App() {
       setError('This recording choice was not saved. ' + e.message);
     }
   }
-  // Delete a library entry. A deleted folder song stays out of the folder
+  // Delete library entries. A deleted folder song stays out of the folder
   // watcher until it is imported again. A built-in song is hidden in this
-  // browser, and its saved edits go. The open song moves to the next one.
-  async function removeTrack(t) {
-    await deleteTrack(t.id);
-    if (isStudy(t)) hideStudy(t.id);
-    if (t.folder) markRemoved(t.folder.tabId);
-    const rest = tracks.filter((old) => old.id !== t.id);
-    setTracks((all) => all.filter((old) => old.id !== t.id));
-    if (t.id === player.track.id) {
+  // browser, and its saved edits go. If the open song goes, the first
+  // remaining one opens in its place.
+  async function removeTracks(list) {
+    const ids = new Set(list.map((t) => t.id));
+    await deleteTracks([...ids]);
+    for (const t of list) {
+      if (isStudy(t)) hideStudy(t.id);
+      if (t.folder) markRemoved(t.folder.tabId);
+    }
+    const rest = tracks.filter((old) => !ids.has(old.id));
+    setTracks((all) => all.filter((old) => !ids.has(old.id)));
+    setSelected((set) => new Set([...set].filter((id) => !ids.has(id))));
+    if (ids.has(player.track.id)) {
       pause();
       stopMic();
       if (rest.length) select(rest[0], view === 'studio');
       else setView('library');
     }
   }
+  const removeTrack = (t) => removeTracks([t]);
+  function endSelecting() {
+    setSelecting(false);
+    setSelected(new Set());
+    setAnchor(null);
+  }
+  // A click opens a song. Ctrl-click (Cmd on a Mac) or Shift-click starts
+  // selecting; while selecting, a click picks one song and Shift-click picks
+  // or clears everything from the last clicked song to this one.
+  function clickCard(e, t) {
+    const range = e.shiftKey,
+      single = e.ctrlKey || e.metaKey;
+    if (!selecting && !range && !single) return select(t);
+    setSelecting(true);
+    setSelected(
+      selecting && range && anchor
+        ? selectRange(selected, visibleTracks.map((v) => v.id), anchor, t.id)
+        : toggled(selecting ? selected : new Set(), t.id)
+    );
+    setAnchor(t.id);
+  }
+  const selectAll = () => {
+    setSelecting(true);
+    setSelected(new Set(visibleTracks.map((t) => t.id)));
+  };
+  useEffect(() => {
+    if (view !== 'library' || dialog || managing || deleting) return;
+    const key = (e) => {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a' && visibleTracks.length) {
+        e.preventDefault();
+        selectAll();
+      } else if (selecting && e.key === 'Escape') {
+        e.preventDefault();
+        endSelecting();
+      } else if (selecting && (e.key === 'Delete' || e.key === 'Backspace') && chosen.length) {
+        e.preventDefault();
+        setDeleting(chosen);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
   function restoreBuiltIns() {
     restoreStudies();
     setTracks((all) => {
@@ -406,11 +495,22 @@ function App() {
     refresh();
   }
   const hiddenBuiltIns = studies.filter((s) => !tracks.some((t) => t.id === s.id)).length;
-  const visibleTracks = tracks.filter(
-    (t) =>
-      (filter !== 'Imported' || !isStudy(t)) &&
-      (t.title + ' ' + t.artist + ' ' + t.kind).toLowerCase().includes(search.toLowerCase())
-  );
+  // Search first, so each filter shows how many of the matches it keeps.
+  const { visibleTracks, counts } = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const matches = tracks
+      .filter((t) => (t.title + ' ' + t.artist + ' ' + t.kind).toLowerCase().includes(query))
+      .map((t) => [t, isStudy(t)]);
+    const counts = Object.fromEntries(
+      LIBRARY_FILTERS.map((f) => [f.key, matches.filter(([t, builtIn]) => f.test(t, builtIn)).length])
+    );
+    const filter = LIBRARY_FILTERS.find((f) => f.key === show);
+    const kept = matches.filter(([t, builtIn]) => filter.test(t, builtIn)).map(([t]) => t);
+    return { visibleTracks: sortTracks(kept, sort, reversed, opened), counts };
+  }, [tracks, search, show, sort, reversed, opened]);
+  // Only songs on screen are acted on, so a filter never hides a selected song.
+  const chosen = selecting ? visibleTracks.filter((t) => selected.has(t.id)) : [];
+  const order = LIBRARY_SORTS.find((o) => o.key === sort);
   const currentTempo = track.tempos?.[Math.max(0, after(track.tempos, now) - 1)]?.bpm || track.bpm;
   const nextShift = focus && upcoming.find((n) => n.fret && n.position !== focus.position);
   return (
@@ -799,25 +899,95 @@ function App() {
               <h1>Track library</h1>
             </div>
             <div className="library-tools">
-              <div className="seg">
-                {['All tracks', 'Imported'].map((f) => (
-                  <button className={filter === f ? 'selected' : ''} key={f} onClick={() => setFilter(f)}>
-                    {f}
-                  </button>
-                ))}
+              <div className="library-order">
+                <label className="pick">
+                  <span>Show</span>
+                  <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}>
+                    {LIBRARY_FILTERS.map((f) => (
+                      <option key={f.key} value={f.key}>
+                        {f.label} ({counts[f.key]})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={13} />
+                </label>
+                <label className="pick">
+                  <span>Sort by</span>
+                  <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
+                    {LIBRARY_SORTS.map((o) => (
+                      <option key={o.key} value={o.key}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={13} />
+                </label>
+                <button
+                  className="light-btn order-btn"
+                  aria-label={'Reverse order, now ' + order.ways[reversed ? 1 : 0]}
+                  title={'Show ' + order.ways[reversed ? 0 : 1].toLowerCase()}
+                  onClick={() => setReversed(!reversed)}
+                >
+                  <ArrowDownUp size={14} />
+                  {order.ways[reversed ? 1 : 0]}
+                </button>
               </div>
-              <input
-                aria-label="Search tracks"
-                placeholder="Search tracks…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+              <div className="library-find">
+                <input
+                  aria-label="Search tracks"
+                  placeholder="Search tracks…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {!selecting && (
+                  <button
+                    className="light-btn"
+                    disabled={!visibleTracks.length}
+                    title="Select songs to delete them together. Shift-click selects a range."
+                    onClick={() => setSelecting(true)}
+                  >
+                    <ListChecks size={15} />
+                    Select
+                  </button>
+                )}
+              </div>
             </div>
+            {selecting && (
+              <div className="select-bar" role="toolbar" aria-label="Selected songs">
+                <span className="select-count" aria-live="polite">
+                  <b>{chosen.length}</b> selected
+                </span>
+                <span className="select-hint">Click to pick · Shift-click for a range</span>
+                <button
+                  className="text-btn"
+                  disabled={chosen.length === visibleTracks.length}
+                  onClick={selectAll}
+                >
+                  Select all {visibleTracks.length}
+                </button>
+                <button className="text-btn" disabled={!chosen.length} onClick={() => setSelected(new Set())}>
+                  Clear
+                </button>
+                <button className="danger-btn" disabled={!chosen.length} onClick={() => setDeleting(chosen)}>
+                  <Trash2 size={15} />
+                  Delete{chosen.length ? ' ' + chosen.length : ''}
+                </button>
+                <button className="light-btn" onClick={endSelecting}>
+                  Done
+                </button>
+              </div>
+            )}
             <FolderControls watcher={watcher} />
-            <div className="library-grid">
+            <div className={'library-grid' + (selecting ? ' selecting' : '')}>
               {visibleTracks.map((t) => (
-                <div className="library-item" key={t.id}>
-                  <button className="library-track card" onClick={() => select(t)}>
+                <div className={'library-item' + (selected.has(t.id) && selecting ? ' chosen' : '')} key={t.id}>
+                  <button
+                    className="library-track card"
+                    aria-pressed={selecting ? selected.has(t.id) : undefined}
+                    // Keep Shift-click from selecting the page's text.
+                    onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                    onClick={(e) => clickCard(e, t)}
+                  >
                     <Artwork track={t} />
                     <div>
                       <span className="mini-label">{t.kind}</span>
@@ -834,22 +1004,45 @@ function App() {
                         )}
                       </small>
                     </div>
-                    <Play size={18} />
+                    {selecting ? (
+                      <span className="pick-mark" aria-hidden="true">
+                        {selected.has(t.id) && <Check size={14} strokeWidth={3} />}
+                      </span>
+                    ) : (
+                      <Play size={18} />
+                    )}
                   </button>
-                  <button
-                    className="icon-btn manage-btn"
-                    aria-label={'Manage ' + t.title}
-                    title="Manage song: tab, recordings, delete"
-                    onClick={() => setManaging(t.id)}
-                  >
-                    <Ellipsis size={18} />
-                  </button>
+                  {!selecting && (
+                    <button
+                      className="icon-btn manage-btn"
+                      aria-label={'Manage ' + t.title}
+                      title="Manage song: tab, recordings, delete"
+                      onClick={() => setManaging(t.id)}
+                    >
+                      <Ellipsis size={18} />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
             {!visibleTracks.length && (
               <p className="empty">
-                {search ? 'No matching tracks.' : 'Import a song to start your library.'}
+                {tracks.length ? (
+                  <>
+                    No songs match.{' '}
+                    <button
+                      className="text-btn"
+                      onClick={() => {
+                        setSearch('');
+                        setShow('all');
+                      }}
+                    >
+                      Show all songs
+                    </button>
+                  </>
+                ) : (
+                  'Import a song to start your library.'
+                )}
               </p>
             )}
             {hiddenBuiltIns > 0 && (
@@ -862,6 +1055,17 @@ function App() {
           </section>
         )}
       </main>
+      {deleting && (
+        <BatchDeleteDialog
+          songs={deleting}
+          isBuiltIn={isStudy}
+          close={() => setDeleting(null)}
+          remove={async (list) => {
+            await removeTracks(list);
+            endSelecting();
+          }}
+        />
+      )}
       {(dialog === 'import' || dialog === 'songhaven') && <ImportDialog
         tracks={tracks} openTrack={select}
         initialJob={dialog === 'songhaven' ? new URLSearchParams(location.search).get('songhaven') : null}

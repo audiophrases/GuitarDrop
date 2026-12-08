@@ -237,3 +237,58 @@ export function ManageDialog({ track, builtIn = false, close, save, remove }) {
     </Dialog>
   );
 }
+
+// One confirmation for deleting the songs selected in the Library.
+export function BatchDeleteDialog({ songs, isBuiltIn, close, remove }) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const shown = songs.length > 7 ? songs.slice(0, 6) : songs;
+  const builtIns = songs.filter(isBuiltIn).length;
+  const folders = songs.some((t) => t.folder);
+  const count = songs.length === 1 ? '1 song' : songs.length + ' songs';
+  async function deleteAll() {
+    setBusy(true);
+    setError('');
+    try {
+      await remove(songs);
+      close();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={'Delete ' + count} close={() => !busy && close()}>
+      <p>Delete these from your library?</p>
+      <ul className="batch-list">
+        {shown.map((t) => (
+          <li key={t.id}>
+            <b>{t.title}</b> <span>{t.artist}</span>
+          </li>
+        ))}
+        {shown.length < songs.length && <li className="muted">and {songs.length - shown.length} more</li>}
+      </ul>
+      <p className="muted">
+        {builtIns < songs.length && 'The copies saved in this browser go, and the original files stay on your computer. '}
+        {folders && 'The folder watcher won’t add deleted folder songs back. To restore one, import it again. '}
+        {builtIns > 0 &&
+          (builtIns === 1 ? 'The built-in song comes' : 'The ' + builtIns + ' built-in songs come') +
+            ' back with Restore the deleted built-in songs at the bottom of the Library.'}
+      </p>
+      <div className="confirm-actions">
+        <button type="button" className="danger-btn" disabled={busy} onClick={deleteAll}>
+          <Trash2 size={15} />
+          {busy ? 'Deleting…' : 'Delete ' + count}
+        </button>
+        <button type="button" className="text-btn" disabled={busy} onClick={close}>
+          Cancel
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </Dialog>
+  );
+}
