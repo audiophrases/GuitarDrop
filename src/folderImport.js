@@ -4,8 +4,8 @@ import { readLyrics } from './lyrics.js';
 import { selectedBacking } from './stems.js';
 
 const api = '/api/songhaven/watch';
-async function request(path) {
-  const res = await fetch(path, { headers: { 'X-GuitarDrop': 'library' } });
+async function request(path, method = 'GET') {
+  const res = await fetch(path, { method, headers: { 'X-GuitarDrop': 'library' } });
   if (!res.ok) throw Error((await res.json().catch(() => ({}))).error || 'Open GuitarDrop with its local launcher.');
   return res;
 }
@@ -13,6 +13,9 @@ export async function folderCatalog(folderOnly = false) {
   const response = await request(folderOnly ? api + '/folder' : api);
   if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Open the local GuitarDrop launcher to browse your songs folder, or choose a folder or files below.');
   return response.json();
+}
+export async function chooseSongsFolder() {
+  return (await request(api + '/folder/choose', 'POST')).json();
 }
 export async function loadAsset(asset, folderOnly = false) {
   const blob = await (await request(api + (folderOnly ? '/folder/' : '/') + asset.id)).blob();

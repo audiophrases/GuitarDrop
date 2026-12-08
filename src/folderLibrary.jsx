@@ -91,6 +91,6 @@ export function FolderControls({ watcher }) {
       {status.errors.map((error, i) => <p className="error" key={i}>{error}</p>)}
       {status.pending.map(row => <Pairing key={row.id + (row.scoreId || '')} row={row} busy={busy} choose={choose} />)}
       <button className="text-btn" disabled={busy} onClick={rescan}>Scan now</button>
-    </> : <p>Add new charts and update their mixes from your default songs folder while GuitarDrop is open.</p>}
+    </> : <p>Add new charts and update their mixes from your songs folder while GuitarDrop is open.</p>}
   </section>;
 }

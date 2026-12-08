@@ -997,6 +997,9 @@ dialog .seg {
   border-radius: 8px;
   margin-bottom: 6px;
 }
+.song-picker-help {
+  margin-bottom: 8px;
+}
 .song-search input {
   width: 100%;
   min-width: 0;

@@ -18,18 +18,24 @@ function guitarPro() {
   score.artist = 'Band';
   return new exporter.Gp7Exporter().export(score);
 }
-async function fixture(t) {
+async function serveLibrary(t, root, tabs, pick) {
+  let handler;
+  localLibrary({ middlewares: { use(prefix, fn) { handler = fn; } } }, root, tabs, {
+    preferenceFile: path.join(root, 'settings', 'songs-folder.txt'), pick
+  });
+  const server = http.createServer(handler);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return (route, headers = { 'X-GuitarDrop': 'library' }, method = 'GET') =>
+    fetch('http://127.0.0.1:' + server.address().port + route, { headers, method });
+}
+async function fixture(t, pick) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'guitardrop-watch-'));
   const tabs = path.join(root, 'browser-downloads');
   const audio = path.join(root, 'downloads');
   await Promise.all([tabs, audio, path.join(root, 'data')].map(p => mkdir(p)));
   t.after(() => rm(root, { force: true, recursive: true }));
-  let handler;
-  localLibrary({ middlewares: { use(prefix, fn) { handler = fn; } } }, root, tabs);
-  const server = http.createServer(handler);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  const get = (route, headers = { 'X-GuitarDrop': 'library' }) => fetch('http://127.0.0.1:' + server.address().port + route, { headers });
+  const get = await serveLibrary(t, root, tabs, pick);
   const catalog = async () => (await get('/watch')).json();
   const reads = [];
   const load = async asset => {
@@ -46,7 +52,7 @@ async function fixture(t) {
     return saved;
   });
   const library = jobs => writeFile(path.join(root, 'data/library.json'), JSON.stringify({ jobs, charts: [{ id: 'lyrics', title: 'Song (Live)', artist: 'Band', text: karaoke }] }));
-  return { tabs, audio, get, catalog, scan, tracks, reads, choices, library };
+  return { root, tabs, audio, get, catalog, scan, tracks, reads, choices, library };
 }
 const job = { id: 'live', title: 'Song (Live)', artist: 'Band', filename: 'Band - Song (Live)-live.m4a',
   status: 'completed', authorized: true };
@@ -159,6 +165,37 @@ test('a songs folder works independently of the SongHaven database and imports s
   const imported = (await f.scan()).changed[0];
   assert.equal(await imported.backing.text(), 'referenced');
   assert.equal(imported.lyrics.lines[0].text, 'Hello');
+});
+
+test('changing the songs folder persists for the picker and watcher across launcher sessions', async t => {
+  let selected;
+  const starts = [];
+  const pick = async current => { starts.push(current); return selected; };
+  const f = await fixture(t, pick);
+  const choose = '/watch/folder/choose';
+  const browse = '/watch/folder';
+  assert.equal((await (await f.get(browse)).json()).folder, f.tabs);
+  assert.equal((await f.get(choose)).status, 403);
+  assert.equal((await f.get(choose, {}, 'POST')).status, 403);
+  assert.deepEqual(starts, []);
+
+  selected = f.audio;
+  const names = ['Song.gp', 'Song.m4a', 'Song (Guitar).mp3', 'Song (No Guitar).mp3'];
+  await Promise.all(names.map(name => writeFile(path.join(selected, name), name)));
+  const changed = await (await f.get(choose, undefined, 'POST')).json();
+  assert.equal(changed.folder, selected);
+  assert.equal(changed.tabs.length, 1);
+  assert.deepEqual(Object.keys(changed.tabs[0].files).sort(), ['audio', 'guitar', 'noGuitar']);
+  assert.equal((await f.catalog()).folder, selected);
+
+  const reopened = await serveLibrary(t, f.root, f.tabs, pick);
+  assert.equal((await (await reopened(browse)).json()).folder, f.audio);
+  selected = null;
+  assert.deepEqual(await (await reopened(choose, undefined, 'POST')).json(), { cancelled: true });
+  selected = path.join(f.root, 'missing');
+  assert.equal((await reopened(choose, undefined, 'POST')).status, 500);
+  assert.equal((await (await reopened(browse)).json()).folder, f.audio);
+  assert.deepEqual(starts, [f.tabs, f.audio, f.audio]);
 });
 
 test('the browser folder picker pairs the score, original and guitar mixes within each subfolder', async () => {

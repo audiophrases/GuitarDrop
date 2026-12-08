@@ -55,9 +55,10 @@ async function route(req, res, libraryRoot, watched) {
       req.headers.origin !== 'https://' + host)
   )
     return json(res, 403, { error: 'Open GuitarDrop on localhost to use Songhaven.' });
-  if (req.method !== 'GET' || req.headers['x-guitardrop'] !== 'library')
-    return json(res, 403, { error: 'Open the Songhaven picker in GuitarDrop.' });
   const url = new URL(req.url, 'http://localhost');
+  const method = url.pathname === '/watch/folder/choose' ? 'POST' : 'GET';
+  if (req.method !== method || req.headers['x-guitardrop'] !== 'library')
+    return json(res, 403, { error: 'Open the Songhaven picker in GuitarDrop.' });
   if (url.pathname === '/watch/folder' || url.pathname.startsWith('/watch/folder/'))
     return watched(url.pathname, [], false, res, json);
   let library;
@@ -119,8 +120,8 @@ async function sendFile(res, directory, filename, type) {
   res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(filename));
   await pipeline(createReadStream(file), res);
 }
-export function localLibrary(server, libraryRoot = root, tabFolder) {
-  const watched = folderLibrary(libraryRoot, tabFolder, types);
+export function localLibrary(server, libraryRoot = root, tabFolder, preferences) {
+  const watched = folderLibrary(libraryRoot, tabFolder, types, preferences);
   server.middlewares.use('/api/songhaven', (req, res) => {
     route(req, res, libraryRoot, watched).catch(() => {
       if (!res.headersSent)

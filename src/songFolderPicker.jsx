@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, FileMusic, FolderOpen, Search, Upload } from 'lucide-react';
-import { folderCatalog, loadAsset } from './folderImport.js';
+import { chooseSongsFolder, folderCatalog, loadAsset } from './folderImport.js';
 import { chartAccept } from './imports.js';
 import { songsFromSelection } from './songFiles.js';
 import { mixLabels } from './stems.js';
@@ -13,15 +13,32 @@ export function SongFolderPicker({ read, busy, audioAccept, tracks, openTrack })
   useEffect(() => {
     let active = true;
     folderCatalog(true).then(catalog => {
-      if (active) setHome({ name: catalog.folder, rows: catalog.tabs, warnings: catalog.warnings });
+      if (active) setHome(catalog);
     }).catch(() => {
-      if (active) setHome({ rows: [], warnings: ['Choose a folder or files to import from this browser. The default songs folder is available with the local launcher.'] });
+      if (active) setHome({ tabs: [], warnings: ['Choose a folder or files to import from this browser. The saved songs folder is available with the local launcher.'] });
     });
     return () => { active = false; };
   }, []);
 
-  const catalog = selection || home;
+  const catalog = selection || (home && { name: home.folder, rows: home.tabs, warnings: home.warnings });
   const working = busy || indexing;
+  async function changeFolder() {
+    if (!home.canChooseFolder) return folderInput.current.click();
+    setIndexing(true);
+    setError('');
+    try {
+      const next = await chooseSongsFolder();
+      if (!next.cancelled) {
+        setHome(next);
+        setSelection(null);
+        setQuery('');
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setIndexing(false);
+    }
+  }
   async function browse(files, fromFolder) {
     if (working) return;
     if (!files.length) {
@@ -61,9 +78,9 @@ export function SongFolderPicker({ read, busy, audioAccept, tracks, openTrack })
     onDrop={e => { e.preventDefault(); setDrag(false); browse([...e.dataTransfer.files], false); }}>
     <div className="folder-path"><FolderOpen size={19} /><strong>{catalog?.name || 'Songs folder'}</strong></div>
     <div className="picker-actions">
-      <button className="light-btn" disabled={working} onClick={() => folderInput.current.click()}><FolderOpen size={15} />Choose folder</button>
+      <button className="light-btn" disabled={working || !home} onClick={changeFolder}><FolderOpen size={15} />{home?.canChooseFolder ? 'Change folder' : 'Browse folder'}</button>
       <button className="light-btn" disabled={working} onClick={() => filesInput.current.click()}><Upload size={15} />Choose files</button>
-      {selection && <button className="text-btn" disabled={working} onClick={() => { setSelection(null); setQuery(''); setError(''); }}>Use default folder</button>}
+      {selection && <button className="text-btn" disabled={working} onClick={() => { setSelection(null); setQuery(''); setError(''); }}>Back to songs folder</button>}
     </div>
     <input hidden ref={folderInput} aria-label="Choose a songs folder" type="file" webkitdirectory="" multiple
       onChange={e => { const files = [...e.target.files]; e.target.value = ''; browse(files, true); }} />
@@ -72,6 +89,7 @@ export function SongFolderPicker({ read, busy, audioAccept, tracks, openTrack })
       onChange={e => { const files = [...e.target.files]; e.target.value = ''; browse(files, false); }} />
     {catalog?.warnings.map(warning => <p role="status" className="muted" key={warning}>{warning}</p>)}
     {catalog?.rows.length > 0 && <>
+      <p className="muted song-picker-help">Pick a song to import its chart and matching recordings together.</p>
       <label className="song-search"><Search size={15} /><input type="search" aria-label="Find a song" placeholder="Find a song…" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <div className="source-list" aria-label="Songs to import">
         {rows.map(row => {

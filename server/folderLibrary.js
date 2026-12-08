@@ -1,27 +1,44 @@
 import path from 'node:path';
-import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { open, readdir, realpath, stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { AUDIO_FILE } from '../src/stems.js';
 import { decodeText } from '../src/text.js';
 import { mediaIndex, songsInDirectory } from '../src/songFiles.js';
+import { songsFolder } from './songsFolder.js';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const normalize = name => name.normalize('NFC').toLowerCase();
 const base = name => name.slice(0, -path.extname(name).length);
 const stamp = info => info.size + '-' + info.mtimeMs;
-const defaultFolder = process.platform === 'win32' ? 'D:\\SongHaven - SONGS' : path.join(os.homedir(), 'Downloads');
 
 // Only advertise companions of a score or a completed Songhaven recording.
 // The browser uses opaque IDs. No request accepts a filesystem path.
-export function folderLibrary(libraryRoot, tabFolder = process.env.GUITARDROP_TABS_DIR || defaultFolder, audioTypes) {
+export function folderLibrary(libraryRoot, defaultFolder, audioTypes, preferences) {
   const songFolder = path.join(libraryRoot, 'downloads');
+  const folders = songsFolder(defaultFolder, preferences);
   let published = new Map(), browsed = new Map();
+  let revision = 0, chooserOpen = false;
   const picked = new Map();
   return async function handle(route, jobs, unavailable, res, json) {
     const single = /^\/watch\/song\/([\w-]+)$/.exec(route);
-    const browse = route === '/watch/folder';
+    const change = route === '/watch/folder/choose';
+    const browse = route === '/watch/folder' || change;
+    if (change) {
+      if (!folders.canChoose) return json(res, 400, { error: 'Use the browser folder picker on this device.' });
+      if (chooserOpen) return json(res, 409, { error: 'The songs folder picker is already open.' });
+      chooserOpen = true;
+      try {
+        if (!await folders.choose()) return json(res, 200, { cancelled: true });
+      } catch {
+        return json(res, 500, { error: 'Could not change the songs folder. Check that the folder is accessible and try again.' });
+      } finally {
+        chooserOpen = false;
+      }
+      revision++;
+      published.clear();
+      browsed.clear();
+    }
     if (route !== '/watch' && !single && !browse) {
       const local = route.startsWith('/watch/folder/');
       const id = route.slice(local ? '/watch/folder/'.length : '/watch/'.length);
@@ -51,6 +68,8 @@ export function folderLibrary(libraryRoot, tabFolder = process.env.GUITARDROP_TA
       return;
     }
 
+    const started = revision;
+    const tabFolder = single ? null : await folders.current();
     const files = new Map(), tabs = [], songs = [], warnings = [], folderWarnings = [];
     if (unavailable) warnings.push('SongHaven library unavailable. Tabs can still be imported.');
     async function asset(root, directory, entry, job) {
@@ -104,8 +123,9 @@ export function folderLibrary(libraryRoot, tabFolder = process.env.GUITARDROP_TA
       if (!jobs.length) return json(res, 404, { error: 'SongHaven recording unavailable.' });
     } else await scan(tabFolder).catch(() => folderWarnings.push('Could not open ' + tabFolder + '. Choose another folder or select files.'));
     if (browse) {
+      if (started !== revision) return json(res, 409, { error: 'The songs folder changed. Reopen Import song.' });
       browsed = files;
-      return json(res, 200, { folder: tabFolder, tabs, warnings: folderWarnings });
+      return json(res, 200, { folder: tabFolder, tabs, warnings: folderWarnings, canChooseFolder: folders.canChoose });
     }
     const entries = await readdir(songFolder, { withFileTypes: true }).catch(() => []);
     const index = mediaIndex(entries.filter(entry => entry.isFile()));
@@ -135,6 +155,7 @@ export function folderLibrary(libraryRoot, tabFolder = process.env.GUITARDROP_TA
       for (const [id, file] of files) picked.set(id, file);
       return json(res, 200, songs[0]);
     }
+    if (started !== revision) return json(res, 409, { error: 'The songs folder changed. Scan again.' });
     published = files;
     return json(res, 200, { folder: tabFolder, tabs, songs, warnings: [...folderWarnings, ...warnings] });
   };
