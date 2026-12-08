@@ -666,7 +666,7 @@ kbd {
 }
 .hand {
   width: 45%;
-  max-width: 124px;
+  max-width: 118px;
   align-self: flex-end;
   margin-bottom: -2px;
   flex-shrink: 1;

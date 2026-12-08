@@ -680,17 +680,26 @@ export function Tablature({ track, index, time, seek }) {
 }
 
 // The fretting (left) hand, palm toward you, as when you hold it up to look
-// at it: the short thumb (T) sits low on the left, then index 1, the tallest
-// middle finger 2, ring 3 and the short pinky 4. Each digit grows from its
-// base on the palm at an angle (degrees, positive leans right).
+// at it. Proportions follow a real open hand: long slender fingers about as
+// long as the palm is wide, the middle finger tallest, the pinky short and set
+// lower, and a long thumb branching low on the palm out to the left. Each
+// digit grows from its base on the palm at an angle (degrees, positive leans
+// right).
 const DIGITS = [
-  { base: [44, 103], angle: -50, length: 52, width: 19, label: 'T', name: 'Thumb' },
-  { base: [51, 64], angle: -8, length: 44, width: 16.5, label: '1', name: 'Index' },
-  { base: [69, 60], angle: -1, length: 52, width: 17, label: '2', name: 'Middle' },
-  { base: [86, 61], angle: 6, length: 47, width: 16.5, label: '3', name: 'Ring' },
-  { base: [101, 67], angle: 15, length: 33, width: 14.5, label: '4', name: 'Pinky' }
+  { base: [44, 108], angle: -50, length: 50, width: 15, label: 'T', name: 'Thumb' },
+  { base: [45, 72], angle: -5, length: 58, width: 12.5, label: '1', name: 'Index' },
+  { base: [64, 70], angle: -0.5, length: 66, width: 13, label: '2', name: 'Middle' },
+  { base: [82, 74], angle: 3, length: 59, width: 12.5, label: '3', name: 'Ring' },
+  { base: [98, 84], angle: 15, length: 43, width: 10.5, label: '4', name: 'Pinky' }
 ];
-const PALM = 'M44 140 C40 122 36 102 37 86 C37 75 39 67 45 62 C56 55 92 53 106 61 C112 65 115 74 115 87 C115 104 111 122 106 140 Z';
+// The thumb tapers from its rounded tip into a wide base whose lower edge
+// sweeps down into the wrist, as the ball of the thumb does.
+const THUMB =
+  'M40 94 L16.2 75 A7.5 7.5 0 0 0 6.6 86.4 C18 98 36 110 45 124 C48 132 50 142 51 152 L70 152 L70 100 Z';
+// Palm and wrist: the knuckle line across the top, the thumb's root on the
+// lower left, and the wrist running off the bottom.
+const PALM =
+  'M39 96 C38 86 39 76 42 72 C48 66 70 64 82 68 C92 71 101 77 104 88 C106 100 103 114 98 126 C96 132 94 140 93 152 L51 152 C50 142 48 132 46 124 C43 115 40 106 39 96 Z';
 const SKIN = '#e1e8dc',
   OUTLINE = '#758977',
   CREASE = '#acbba8',
@@ -723,44 +732,48 @@ export function Hand({ finger }) {
   return (
     <svg
       className="hand"
-      viewBox="-8 0 130 132"
+      viewBox="-8 -12 126 150"
       role="img"
       aria-label={'Left hand, palm toward you. ' + (finger ? DIGITS[finger].name + ' finger, ' + finger : 'Open string')}
     >
       {/* Outline first, then the fills on top, so only the outer edge of
           the hand shows a line. */}
       <g strokeWidth="4" strokeLinejoin="round">
-        {DIGITS.map((d, i) =>
-          digitShape(d, { key: i, fill: lit(i) ? ACTIVE : OUTLINE, stroke: lit(i) ? ACTIVE : OUTLINE })
+        <path d={THUMB} fill={OUTLINE} stroke={OUTLINE} />
+        {DIGITS.slice(1).map((d, i) =>
+          digitShape(d, { key: i, fill: lit(i + 1) ? ACTIVE : OUTLINE, stroke: lit(i + 1) ? ACTIVE : OUTLINE })
         )}
         <path d={PALM} fill={OUTLINE} stroke={OUTLINE} />
       </g>
-      {DIGITS.map((d, i) => digitShape(d, { key: i, className: 'digit', fill: lit(i) ? ACTIVE_SKIN : SKIN }))}
+      <path d={THUMB} fill={SKIN} />
+      {DIGITS.slice(1).map((d, i) =>
+        digitShape(d, { key: i, className: 'digit', fill: lit(i + 1) ? ACTIVE_SKIN : SKIN })
+      )}
       <path d={PALM} fill={SKIN} />
-      <g fill="none" strokeWidth="1.3" strokeLinecap="round">
-        <path d="M58 72 Q82 64 106 72 M46 86 Q64 78 86 82 M49 72 Q44 96 56 126" stroke={CREASE} />
+      <g fill="none" strokeWidth="1.2" strokeLinecap="round">
+        <path d="M101 93 Q80 84 56 85 M43 98 Q66 96 89 107 M46 93 Q46 116 58 136" stroke={CREASE} />
         {DIGITS.map((d, i) => (
           <path
             key={i}
-            d={i ? creaseAt(d, 0.36) + ' ' + creaseAt(d, 0.66) : creaseAt(d, 0.6)}
+            d={i ? creaseAt(d, 0.3) + ' ' + creaseAt(d, 0.62) : creaseAt(d, 0.55)}
             stroke={lit(i) ? '#e39370' : CREASE}
           />
         ))}
       </g>
+      {/* Labels sit just past each tip, so the fingers can stay slender. */}
       {DIGITS.map((d, i) => {
-        const [x, y] = along(d, d.length - d.width / 2);
-        const r = Math.min(7.5, d.width / 2 - 1.5);
+        const [x, y] = along(d, d.length + 8);
         return (
           <g key={i}>
-            <circle cx={x} cy={y} r={r} fill={lit(i) ? ACTIVE : '#c3cfbd'} />
+            {lit(i) && <circle cx={x} cy={y} r="7" fill={ACTIVE} />}
             <text
               x={x}
-              y={y + 3.4}
+              y={y + 3.6}
               fontFamily="sans-serif"
-              fontSize="9.5"
+              fontSize="10.5"
               fontWeight="700"
               textAnchor="middle"
-              fill={lit(i) ? 'white' : '#485c4c'}
+              fill={lit(i) ? 'white' : '#56695a'}
             >
               {d.label}
             </text>
