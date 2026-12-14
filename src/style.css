@@ -1640,6 +1640,27 @@ dialog .song-filters .seg {
   font-variant-numeric: tabular-nums;
 }
 
+.auto-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+}
+.auto-sync-actions .light-btn {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.sync-applied, .sync-message {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #69736a;
+}
+.sync-message {
+  flex-basis: 100%;
+  text-align: center;
+}
+
 /* Library filter, order and selection */
 .library-tools {
   flex-wrap: wrap;

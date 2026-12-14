@@ -1,6 +1,7 @@
 // Adapted from Singing Studio's IndexedDB media store. The chart and its paired
 // recording commit together so a failed import cannot leave a partial track.
 import { selectedBacking } from './stems.js';
+import { alignmentKey } from './autoSync.js';
 let connection;
 function open() {
   if (!connection)
@@ -45,7 +46,12 @@ export async function updateTrack(id, apply) {
   await transaction('readwrite', store => {
     const request = store.get(id);
     request.onsuccess = () => {
-      updated = playable(apply(playable(request.result)));
+      const before = playable(request.result);
+      updated = playable(apply(before));
+      // Do not retain a timing map after replacing its source score or audio.
+      if (before?.alignment && updated?.alignment && alignmentKey(before, before.alignment.scope) !== alignmentKey(updated, before.alignment.scope)) {
+        updated = { ...updated, alignment: null, offset: updated.offset === before.offset ? before.alignment.previousOffset ?? 0 : updated.offset };
+      }
       if (updated) store.put(stored(updated));
     };
     return request;

@@ -1,4 +1,5 @@
 import { after, clamp, frequency } from './music.js';
+import { mapTime } from './alignment.js';
 import { pitchCurve, sounding, VIBRATO_DEPTH, VIBRATO_RATE, vibratoStart } from './techniques.js';
 
 // The synthesized guide plays the written notes unless a recording is attached,
@@ -31,9 +32,13 @@ export class Player {
     if (this.ctx.state !== 'running') await this.ctx.resume();
     return this.ctx;
   }
+  warp(t, inverse = false) {
+    return mapTime(this.audio ? this.track.alignment?.anchors : null, t, inverse);
+  }
   get time() {
     if (!this.playing) return this.position || 0;
-    return clamp(this.position + (this.ctx.currentTime - this.anchor) * this.speed, 0, this.track.duration);
+    const elapsed = (this.ctx.currentTime - this.anchor) * this.speed;
+    return clamp(this.warp(this.warp(this.position) + elapsed, true), 0, this.track.duration);
   }
   setBacking(file, offset) {
     this.retire();
@@ -72,7 +77,7 @@ export class Player {
       // The new recording starts a little late. Once it runs, line it up with
       // the song, then let the old one go.
       const settle = () => {
-        const target = this.time + this.offset;
+        const target = this.warp(this.time) + this.offset;
         if (this.audio === next && this.playing && Math.abs(next.currentTime - target) > 0.03 && target < next.duration) {
           next.addEventListener('seeked', leaving.drop, { once: true });
           next.currentTime = target;
@@ -90,7 +95,7 @@ export class Player {
   async syncAudio(force = false) {
     const el = this.audio;
     if (!el) return;
-    const target = this.time + this.offset;
+    const target = this.warp(this.time) + this.offset;
     el.playbackRate = this.speed;
     if (target < 0 || target >= el.duration) {
       el.pause();
@@ -165,7 +170,7 @@ export class Player {
   }
   // Chart time to audio-clock time.
   at(t) {
-    return Math.max(this.ctx.currentTime, this.anchor + (t - this.position) / this.speed);
+    return Math.max(this.ctx.currentTime, this.anchor + (this.warp(t) - this.warp(this.position)) / this.speed);
   }
   seek(time) {
     this.resetClock(clamp(time, 0, this.track.duration));
@@ -193,7 +198,7 @@ export class Player {
       return;
     }
     const limit = this.loop?.b ?? this.track.duration;
-    const horizon = Math.min(now + 0.12 * this.speed, limit);
+    const horizon = Math.min(this.warp(this.warp(now) + 0.12 * this.speed, true), limit);
     const when = (t) => this.at(t);
     const notes = this.track.notes,
       guide = guideOn(this.track);
@@ -256,13 +261,13 @@ export class Player {
     const ctx = this.ctx;
     const begin = this.at(from);
     if (n.dead) return this.thud(begin);
-    const length = Math.min((to - from) / this.speed, n.palmMute ? 0.15 : n.harmonic ? 2.5 : 2);
+    const length = Math.min((this.warp(to) - this.warp(from)) / this.speed, n.palmMute ? 0.15 : n.harmonic ? 2.5 : 2);
     const stop = begin + length;
     const osc = ctx.createOscillator(),
       gain = ctx.createGain();
     osc.type = n.harmonic ? 'sine' : 'triangle';
     const hz = frequency(sounding(n));
-    const curve = pitchCurve(n, from, from + length * this.speed);
+    const curve = pitchCurve(n, from, this.warp(this.warp(from) + length * this.speed, true));
     if (curve)
       curve.forEach(([t, semis], i) => {
         const value = hz * 2 ** (semis / 12);

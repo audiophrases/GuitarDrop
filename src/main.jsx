@@ -37,6 +37,8 @@ import { studies } from './studies.js';
 import { AHEAD_CHOICES, atTime, after, FINGERS, formatTime, handFingers, makeIndex, noteName } from './music.js';
 import { describe, mark, pitchAt, sounding } from './techniques.js';
 import { guideOn, Player } from './player.js';
+import { chartTime, referenceAudio } from './alignment.js';
+import { alignmentKey, autoSync } from './autoSync.js';
 import { deleteTracks, savedTracks, saveTrack, updateTrack } from './storage.js';
 import { switchPart } from './imports.js';
 import {
@@ -149,6 +151,9 @@ function App() {
     [a, setA] = useState(0),
     [b, setB] = useState(track.duration);
   const [click, setClick] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncMessage, setSyncMessage] = useState(null);
+  const syncLock = useRef(false);
   const [editNote, setEditNote] = useState(null),
     [chosenId, setChosenId] = useState(null);
   const [listening, setListening] = useState(false),
@@ -371,6 +376,7 @@ function App() {
       all.some((old) => old.id === t.id) ? all.map((old) => (old.id === t.id ? t : old)) : [...all, t]
     );
     if (t.id !== player.track.id) return;
+    const previousTime = player.time;
     if (t.backing !== player.track.backing) player.setBacking(t.backing, t.offset || 0);
     player.offset = t.offset || 0;
     player.track = t;
@@ -379,7 +385,7 @@ function App() {
       setLoop(false);
       player.loop = null;
     }
-    player.seek(player.time);
+    player.seek(previousTime);
     refresh();
   }
   // Nudge the tab's timing against the recording while practicing. The music
@@ -415,6 +421,52 @@ function App() {
       window.removeEventListener('pagehide', saveTiming);
     };
   }, []);
+  async function runAutoSync() {
+    if (syncLock.current || !referenceAudio(track)) return;
+    syncLock.current = true;
+    setSyncBusy(true);
+    const source = player.track;
+    const keys = { part: alignmentKey(source), score: alignmentKey(source, 'score') };
+    const previousOffset = source.alignment?.previousOffset ?? source.offset ?? 0;
+    const report = text => setSyncMessage({ id: source.id, text });
+    pause();
+    try {
+      await saveTiming();
+      const result = await autoSync(source, report);
+      if (!result.confident) {
+        report((result.reason || 'Could not match this tab reliably.') + ' Existing timing kept.');
+        return;
+      }
+      let applied = false;
+      const saved = await updateTrack(source.id, current => {
+        if (!current || alignmentKey(current, result.scope) !== keys[result.scope] || (current.offset || 0) !== (source.offset || 0) || JSON.stringify(current.alignment) !== JSON.stringify(source.alignment)) return current;
+        applied = true;
+        return { ...current, offset: Math.round(result.offset * 1000) / 1000,
+          alignment: { anchors: result.anchors, scale: result.scale, role: result.role, previousOffset, score: result.score, localCount: result.localCount, method: result.method, scope: result.scope } };
+      });
+      if (!applied || !saved) { report('The song changed during analysis. Run Auto-sync again.'); return; }
+      installTrack(saved);
+      report(`Synced using ${mixLabels[result.role] || 'recording'}. ${result.localCount ? 'Local timing corrected.' : 'Offset and tempo checked.'} Play to verify.`);
+    } catch (e) {
+      report('Auto-sync failed: ' + e.message);
+    } finally {
+      syncLock.current = false;
+      setSyncBusy(false);
+    }
+  }
+  async function resetAutoSync() {
+    if (syncLock.current || !track.alignment) return;
+    syncLock.current = true;
+    setSyncBusy(true);
+    const source = track;
+    try {
+      await saveTiming();
+      const saved = await updateTrack(source.id, current => current?.alignment ? { ...current, alignment: null, offset: current.alignment.previousOffset ?? 0 } : current);
+      if (saved) installTrack(saved);
+      setSyncMessage({ id: source.id, text: 'Original manual timing restored.' });
+    } catch (e) { setError(e.message); }
+    finally { syncLock.current = false; setSyncBusy(false); }
+  }
   // `before` is the version the edit started from: the open track, or the
   // library entry being managed.
   async function persist(t, isNew = false, before = track) {
@@ -745,6 +797,12 @@ function App() {
                                 <Plus size={14} />
                               </button>
                             </span>
+                            <div className="auto-sync-actions">
+                              <button className="light-btn" disabled={syncBusy || !referenceAudio(track)} onClick={runAutoSync} title="Listen to the paired recording and align the tab">{syncBusy ? 'Analysing…' : 'Auto-sync'}</button>
+                              {track.alignment && <button className="text-btn" disabled={syncBusy} onClick={resetAutoSync}>Reset sync</button>}
+                              {track.alignment && <small className="sync-applied">Auto-synced · {mixLabels[track.alignment.role] || 'Recording'}</small>}
+                              {syncMessage?.id === track.id && <small className="sync-message" role="status">{syncMessage.text}</small>}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -755,7 +813,7 @@ function App() {
                 {track.lyrics?.lines?.length > 0 && <details className="card lyric-sheet">
                   <summary>Lyrics</summary>
                   {track.lyrics.lines.map((line, i) => <p key={i}>
-                    {Number.isFinite(line.start) && <button className="text-btn" onClick={() => seek(Math.max(0, line.start - (track.offset || 0)))}>
+                    {Number.isFinite(line.start) && <button className="text-btn" onClick={() => seek(Math.max(0, chartTime(track, line.start)))}>
                       {formatTime(line.start)}
                     </button>}{line.text}
                   </p>)}
